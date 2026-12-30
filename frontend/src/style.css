@@ -1,0 +1,193 @@
+@import "tailwindcss";
+body {
+  font: 14px/1.6 system-ui;
+  color: #102a43;
+  background: #f5f7fa;
+}
+.shell {
+  display: flex;
+  min-height: 100vh;
+  --paper: white;
+  --line: #dae3ee;
+}
+.dark {
+  background: #0a1726;
+  color: #d5e6fd;
+  --paper: #132e47;
+  --line: #35516d;
+}
+aside {
+  background: #102a43;
+  color: #d5e6fd;
+  padding: 30px 18px;
+  width: 228px;
+  flex: none;
+}
+aside a {
+  display: block;
+  padding: 9px 15px;
+  border-radius: 8px;
+  margin: 4px 0;
+}
+aside a:hover,
+.on,
+button {
+  background: #2563eb;
+  color: white;
+}
+aside small {
+  color: #f59e0b;
+}
+hr {
+  margin: 24px 0;
+  opacity: 0.3;
+}
+main {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4% 50px;
+}
+header,
+.cards {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+header {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 32px;
+}
+header button:last-child {
+  margin-left: auto;
+}
+h1 {
+  font-size: 30px;
+  font-weight: 700;
+  margin-bottom: 18px;
+  letter-spacing: -1px;
+}
+h2 {
+  font-size: 19px;
+  font-weight: 650;
+  margin: 6px 0 15px;
+}
+svg {
+  display: inline;
+  vertical-align: middle;
+}
+small {
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #7387a1;
+}
+section,
+form {
+  background: var(--paper, white);
+  border: 1px solid var(--line, #dae3ee);
+  border-radius: 16px;
+  padding: 22px;
+  margin: 14px 0;
+  overflow: auto;
+}
+.cards section {
+  flex: 1;
+  min-width: 190px;
+  border-top: 3px solid #2563eb;
+}
+.cards section:nth-child(2) {
+  border-color: #f59e0b;
+}
+input,
+select,
+button {
+  padding: 9px 13px;
+  border-radius: 8px;
+  margin: 4px;
+  max-width: 100%;
+}
+input,
+select {
+  border: 1px solid var(--line, #ccd7e4);
+  background: var(--paper, white);
+}
+button,
+summary,
+input[type="file"] {
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(0.88);
+}
+button:disabled {
+  opacity: 0.5;
+}
+label {
+  display: block;
+  margin: 10px 0;
+}
+table {
+  width: 100%;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+td,
+th {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  min-width: 80px;
+}
+th {
+  color: #7487a0;
+}
+td details {
+  width: 240px;
+  overflow-wrap: anywhere;
+}
+.login {
+  max-width: 420px;
+  margin: 14vh auto;
+  padding: 40px;
+  border-top: 5px solid #2563eb;
+}
+.login > * {
+  display: block;
+  margin: 14px 0;
+}
+.login input,
+.login button {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .shell {
+    display: block;
+  }
+  aside {
+    width: 100%;
+    padding: 12px;
+  }
+  aside a {
+    display: inline-block;
+    padding: 4px 9px;
+  }
+  .cards section {
+    margin: 4px;
+  }
+}
+@media print {
+  aside,
+  button,
+  header,
+  input {
+    display: none;
+  }
+  section {
+    overflow: visible;
+    padding: 0;
+  }
+  td,
+  th {
+    padding: 4px;
+  }
+}

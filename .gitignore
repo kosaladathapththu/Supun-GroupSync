@@ -1,0 +1,7 @@
+upload/
+node_modules/
+vendor/
+.env
+dist/
+backend/public/ui/
+.codex/
