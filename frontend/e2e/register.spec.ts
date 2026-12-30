@@ -51,6 +51,11 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await page.getByText("Sign out").click();
   await expect(page.getByText("Sign in")).toBeVisible();
   await login("cfo");
+  await open("Approval Centre");
+  await expect(page.getByText("Fictional demo only")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Select eligible" }),
+  ).toBeEnabled();
   await open("Register");
   for (const name of ["Review", "Approved", "Published"])
     await page.getByRole("button", { name, exact: true }).first().click();

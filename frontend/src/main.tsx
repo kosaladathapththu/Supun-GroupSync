@@ -1,3 +1,4 @@
+import { Approvals } from "./Approvals";
 import { Settings, profileFields } from "./Settings";
 import { Overview } from "./Analysis";
 import { Fields } from "./Fields";
@@ -483,6 +484,7 @@ function Desk({ user }) {
     ...(!stock
       ? [
           "Overview",
+          ...(boss && allowed("workflow") ? ["Approval Centre"] : []),
           ...reports,
           "Comparisons",
           "Cash flow",
@@ -604,6 +606,49 @@ function Desk({ user }) {
         </header>
         <small>SUPUN GROUP / {page.toUpperCase()}</small>
         <h1>{page}</h1>
+        {page === "Approval Centre" && boss && allowed("workflow") && (
+          <Approvals
+            key={company + month}
+            {...{
+              entries,
+              company,
+              month,
+              user,
+              name,
+              change,
+              busy,
+              periods: query.data.periods,
+            }}
+          />
+        )}
+        {!stock &&
+          [
+            "Overview",
+            "Cash flow",
+            "Profit & loss",
+            "Comparisons",
+            "Budget variance",
+            "Forecast",
+            "Explorer",
+            "Obligations",
+          ].includes(page) && (
+            <Approvals
+              summary
+              {...{
+                entries,
+                company,
+                month,
+                user,
+                name,
+                change,
+                busy,
+                periods: query.data.periods,
+                page,
+                canReview: boss && allowed("workflow"),
+                canWrite: write && allowed("entry"),
+              }}
+            />
+          )}
         {page === "Security" && <Security user={user} />}
         {page === "Overview" && !stock && (
           <>

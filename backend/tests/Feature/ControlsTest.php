@@ -196,6 +196,24 @@ class ControlsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->postJson('/api/change', ['target' => 'Review'] + $data)->assertOk();
         $this->postJson('/api/change', ['target' => 'Approved'] + $data)->assertForbidden();
-        $this->actingAs($this->reviewer)->postJson('/api/change',['target' => 'Approved'] + $data)->assertOk();
+        $this->actingAs($this->reviewer)->postJson('/api/change', ['target' => 'Approved'] + $data)->assertOk();
+    }
+
+    public function test_bulk_revenue_is_atomic_and_independent(): void
+    {
+        $ids = [];
+        foreach (['2026-05-01', '2026-06-01'] as $date) {
+            $id = $this->add(['kind' => 'Revenue', 'date' => $date]);
+            $this->postJson('/api/change', ['op' => 'workflow', 'id' => $id, 'target' => 'Submitted'])->assertOk();
+            $ids[] = $id;
+        }
+        $data = ['op' => 'bulk', 'ids' => $ids, 'target' => 'Review'];
+        $this->postJson('/api/change', $data)->assertForbidden();
+        $this->actingAs($this->reviewer)->postJson('/api/change', ['ids' => [$ids[0], 99999999]] + $data)->assertForbidden();
+        $this->assertDatabaseHas('entries', ['id' => $ids[0], 'state' => 'Submitted']);
+        foreach (['Review', 'Approved', 'Published'] as $target) {
+            $this->postJson('/api/change', ['target' => $target] + $data)->assertOk();
+        }
+        $this->assertEquals(2, DB::table('entries')->where('state', 'Published')->count());
     }
 }
