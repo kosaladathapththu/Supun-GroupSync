@@ -31,7 +31,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password',
-        'remember_token',
+        'remember_token', 'otp_secret', 'otp_counter',
     ];
 
     /**
@@ -43,7 +43,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'password' => 'hashed', 'otp_secret' => 'encrypted', 'mfa_enabled' => 'boolean',
         ];
     }
 }

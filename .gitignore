@@ -3,5 +3,14 @@ node_modules/
 vendor/
 .env
 dist/
-backend/public/ui/
+backend/public/ui/*
+!backend/public/ui/index.html
+!backend/public/ui/assets/
+backend/public/ui/assets/*
+!backend/public/ui/assets/index-*.css
+!backend/public/ui/assets/index-*.js
 .codex/
+
+.local/
+*.xlsx
+*.sql

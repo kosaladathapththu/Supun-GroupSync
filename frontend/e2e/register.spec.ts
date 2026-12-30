@@ -1,0 +1,77 @@
+import { test, expect } from "@playwright/test";
+test.use({ channel: process.env.BROWSER_CHANNEL || "msedge" });
+test("separate reviewer publishes and reports a fictional draft", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  page.setDefaultTimeout(10000);
+  const password = process.env.TEST_SECRET;
+  test.skip(!password, "Use only an isolated database with test accounts");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", async (d) => {
+    if (d.type() === "alert" && !d.message().includes("Draft saved"))
+      errors.push(d.message());
+    await d.accept("Review test");
+  });
+  const login = async (role) => {
+    await page.goto("http://127.0.0.1:8138/");
+    await page.getByPlaceholder("Work email").fill(role + "@example.invalid");
+    await page.getByPlaceholder("Password", { exact: true }).fill(password!);
+    await page.getByText("Sign in", { exact: true }).click();
+    await expect(page.locator("aside")).toBeVisible();
+  };
+  const open = async (name) => {
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(page.locator("h1")).toHaveText(name);
+  };
+  await login("admin");
+  for (const page of [
+    "Settings",
+    "Companies",
+    "Users",
+    "Security",
+    "Excel import",
+  ])
+    await open(page);
+  await open("New entry");
+  await page.locator("select[name=company]").selectOption({ index: 1 });
+  await page.locator("[name=amount]").fill("12.50");
+  await page.locator("[name=reference]").fill("Fictional demo only");
+  await page.getByText("Save draft").click();
+  await expect(page.locator("[name=amount]")).toHaveValue("");
+  await open("Register");
+  await page
+    .getByRole("button", { name: "Submitted", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.locator("td").getByText("Submitted", { exact: true }).first(),
+  ).toBeVisible();
+  await page.getByText("Sign out").click();
+  await expect(page.getByText("Sign in")).toBeVisible();
+  await login("cfo");
+  await open("Register");
+  for (const name of ["Review", "Approved", "Published"])
+    await page.getByRole("button", { name, exact: true }).first().click();
+  await expect(
+    page.getByText("Reversed", { exact: true }).first(),
+  ).toBeVisible();
+  for (const name of [
+    "Overview",
+    "Explorer",
+    "Profit & loss",
+    "Balances",
+    "Reconciliation",
+    "Forecast",
+    "Calendar",
+    "Alerts",
+    "Budget variance",
+    "Obligations",
+    "Stock history",
+    "Periods",
+    "Consolidation",
+  ])
+    await open(name);
+  expect(errors).toEqual([]);
+});

@@ -1,3 +1,18 @@
+import { Settings, profileFields } from "./Settings";
+import { Overview } from "./Analysis";
+import { Fields } from "./Fields";
+import { pages as reports, Reports } from "./Reports";
+import {
+  balances,
+  metadata,
+  today,
+  fmt,
+  units,
+  total,
+  decimal,
+  profit,
+  ratio,
+} from "./finance";
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, NavLink, useLocation } from "react-router-dom";
@@ -7,8 +22,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { Layers, Menu, Moon, ArrowUpRight } from "lucide-react";
-import Calendar from "@fullcalendar/react";
-import dayGrid from "@fullcalendar/daygrid";
+import { CalendarView } from "./CalendarView";
 import * as chart from "echarts";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -32,13 +46,89 @@ async function api(path: string, data?: any) {
     throw Error(json?.message || "Request failed. Refresh and try again.");
   return json;
 }
+function Security({ user }) {
+  const [key, set] = state("");
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const input = Object.fromEntries(new FormData(e.currentTarget));
+        try {
+          const result = await api("authenticator", {
+            ...input,
+            action: user.mfa_enabled ? "disable" : key ? "enable" : "begin",
+          });
+          if (result.key) set(result.key);
+          else location.reload();
+        } catch (error) {
+          alert(error);
+        }
+      }}
+    >
+      <h2>{user.email}</h2>
+      <p>
+        Authenticator verification is {user.mfa_enabled ? "enabled" : "off"}.
+        Keep access to your authenticator. Email password recovery does not
+        remove verification.
+      </p>
+      <label>
+        Current password
+        <input
+          required
+          name="password"
+          type="password"
+          autoComplete="current-password"
+        />
+      </label>
+      {key && (
+        <p>
+          Enter this setup key in your authenticator app within ten minutes.
+          Keep it private. <strong>{key}</strong>
+        </p>
+      )}
+      {(key || user.mfa_enabled) && (
+        <label>
+          New six-digit code
+          <input
+            required
+            name="code"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+          />
+        </label>
+      )}
+      <button>
+        {user.mfa_enabled
+          ? "Disable authenticator"
+          : key
+            ? "Verify and enable"
+            : "Set up authenticator"}
+      </button>
+    </form>
+  );
+}
 function Login() {
+  const recovering = location.hash.startsWith("#/recover?");
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  const [forgot, setForgot] = state(false);
   const { register, handleSubmit } = useForm();
   return (
     <form
       className="login"
       onSubmit={handleSubmit(async (a) => {
         try {
+          if (recovering) {
+            await api("reset", { ...a, token: params.get("token") });
+            location.replace("/");
+            return;
+          }
+          if (forgot) {
+            await api("forgot", { email: a.email });
+            alert("If the account exists, check its email for a reset link.");
+            setForgot(false);
+            return;
+          }
           await api("login", a);
           location.reload();
         } catch (e) {
@@ -54,25 +144,58 @@ function Login() {
         type="email"
         required
         placeholder="Work email"
+        defaultValue={params.get("email") || ""}
       />
-      <input
-        {...register("password")}
-        type="password"
-        required
-        placeholder="Password"
-      />
-      <button>Sign in</button>
+      {!forgot && (
+        <input
+          {...register("password")}
+          type="password"
+          required
+          placeholder="Password"
+        />
+      )}
+      {recovering ? (
+        <input
+          required
+          type="password"
+          placeholder="Confirm password"
+          {...register("password_confirmation")}
+        />
+      ) : (
+        !forgot && (
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="Authenticator code if enabled"
+            {...register("code")}
+          />
+        )
+      )}
+      <button>
+        {recovering
+          ? "Reset password"
+          : forgot
+            ? "Email reset link"
+            : "Sign in"}
+      </button>
+      {!recovering && (
+        <button type="button" onClick={() => setForgot(!forgot)}>
+          {forgot ? "Back to sign in" : "Forgot password?"}
+        </button>
+      )}
+      <p>Connect Companies. Control Finances. Drive Growth.</p>
     </form>
   );
 }
 const kinds =
-  "Revenue|Cost of sales|Expense|Budget|Payable|Receivable|Tax|Payment|Reschedule|Stock transfer|Intercompany|Cash in|Cash out|Adjustment".split(
+  "Revenue|Cost of sales|Expense|Budget|Payable|Receivable|Tax|Payment|Reschedule|Stock transfer|Intercompany|Cash in|Cash out|Adjustment|Discounts|Sales returns|Sales tax|Operating income|Finance income|Finance costs|Income tax|Bank balance|Opening balance|Official extension|Return filed|Calendar event|Stock receipt|Elimination|Consolidation policy|Net sales|Internal sales|Internal costs|Credit note|Debit note|Capital expenditure".split(
     "|",
   );
 const next = {
   Draft: ["Submitted", "Cancelled"],
-  Submitted: ["Review", "Rejected"],
-  Review: ["Approved", "Rejected"],
+  Submitted: ["Review", "Rejected", "Correction requested"],
+  Review: ["Approved", "Rejected", "Correction requested"],
+  "Correction requested": ["Draft", "Cancelled"],
   Approved: ["Published"],
   Published: ["Reversed"],
 };
@@ -84,11 +207,8 @@ const money = (x: number | null) =>
         maximumFractionDigits: 4,
       });
 function sum(rows: any[], kind: string) {
-  const items = rows.filter((r) => r.kind === kind);
-  return items.length
-    ? items.reduce((s, r) => s + Math.round(Number(r.amount) * 10000), 0) /
-        10000
-    : null;
+  const n = total(rows, kind);
+  return n === null ? null : Number(decimal(n));
 }
 function Trend({ rows, year }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -136,11 +256,16 @@ function Import({ companies, entries, change }) {
   const [b, set] = state<any>(),
     [mapping, map] = state<any>({}),
     [selected, pick] = state<number[]>([]);
+  const [sheet, chooseSheet] = state(""),
+    [columns, setColumns] = state<Record<string, string>>({});
   async function preview(file) {
     if (!file) return;
     const f = new FormData();
     f.append("file", file);
     f.append("op", "preview");
+    if (sheet) f.append("sheet", sheet);
+    for (const [key, value] of Object.entries(columns))
+      if (value) f.append("columns[" + key + "]", value);
     try {
       const a = await api("change", f);
       set(a);
@@ -161,8 +286,46 @@ function Import({ companies, entries, change }) {
   if (!b)
     return (
       <section>
-        <h2>Monthly gross revenue with tax</h2>
-        <p>Choose the 2025 GROUP REV or October 2026 workbook. Up to 4 MB.</p>
+        <h2>Monthly financial import</h2>
+        <details>
+          <summary>Custom worksheet and column mapping</summary>
+          <label>
+            Worksheet name
+            <input
+              value={sheet}
+              onChange={(e) => chooseSheet(e.target.value)}
+            />
+          </label>
+          <p>
+            Leave columns blank to detect headers. For custom layouts enter
+            column letters for Company, Month and Amount, plus all applicable
+            optional fields. Data starts on row 2.
+          </p>
+          {[
+            "Company",
+            "Month",
+            "Amount",
+            "Kind",
+            "Category",
+            "Version",
+            "Reference",
+          ].map((k) => (
+            <label key={k}>
+              {k}
+              <input
+                maxLength={2}
+                value={columns[k] || ""}
+                onChange={(e) =>
+                  setColumns({ ...columns, [k]: e.target.value.toUpperCase() })
+                }
+              />
+            </label>
+          ))}
+        </details>
+        <p>
+          Choose GROUP REV, October 2026 or a GroupSync sheet with Company,
+          Month (YYYY-MM text), Revenue. Up to 4 MB.
+        </p>
         <input
           type="file"
           accept=".xlsx"
@@ -174,7 +337,11 @@ function Import({ companies, entries, change }) {
     .map((r, i) =>
       r.amount != null &&
       mapping[r.name] &&
-      !entries.some((e) => e.slot === mapping[r.name] + "/" + r.month)
+      !entries.some((e) =>
+        r.kind && r.kind !== "Revenue"
+          ? e.slot === "import/" + mapping[r.name] + "/" + r.month + "/" + r.key
+          : e.slot?.startsWith(mapping[r.name] + "/" + r.month),
+      )
         ? i
         : -1,
     )
@@ -262,7 +429,7 @@ function Import({ companies, entries, change }) {
               <td>{r.cell}</td>
               <td>{r.name}</td>
               <td>
-                {r.header} → {r.month}
+                {r.header} → {r.month} {r.reference}
               </td>
               <td>{r.amount}</td>
               <td>{String(r.raw ?? "")}</td>
@@ -293,21 +460,48 @@ function Desk({ user }) {
     ),
     [busy, lock] = state(false);
   const page =
-    decodeURIComponent(useLocation().pathname.slice(1)) || "Overview";
+    decodeURIComponent(useLocation().pathname.slice(1)) ||
+    (user.role === "warehouse" ? "Stock history" : "Overview");
   if (!query.data)
     return <p>{query.error?.message || "Loading financial records…"}</p>;
   const { companies, entries, audit, closed } = query.data;
+  const allowed = (key) => query.data.permissions.includes(key);
   const boss = ["cfo", "admin"].includes(user.role),
     write = !["director", "auditor", "viewer"].includes(user.role),
     stock = user.role === "warehouse";
+  const headings: Record<string, string> = {
+    Overview: "Overview",
+    "Profit & loss": "Financial intelligence",
+    Balances: "Intercompany",
+    Forecast: "Treasury",
+    Comparisons: "Reports",
+    "Stock history": "Operations",
+    Register: "Financial register",
+    "Excel import": "Administration",
+  };
   const pages = [
     ...(!stock
-      ? ["Overview", "Comparisons", "Cash flow", "Obligations", "Calendar"]
+      ? [
+          "Overview",
+          ...reports,
+          "Comparisons",
+          "Cash flow",
+          "Obligations",
+          "Calendar",
+        ]
       : []),
+    "Security",
+    "Stock history",
     "Register",
-    ...(write ? ["New entry"] : []),
-    ...(boss ? ["Excel import", "Periods", "Audit history"] : []),
-    ...(user.role === "admin" ? ["Companies"] : []),
+    ...(write && allowed("entry") ? ["New entry"] : []),
+    ...(boss
+      ? [
+          ...(allowed("import") ? ["Excel import"] : []),
+          ...(allowed("period") ? ["Periods"] : []),
+          "Audit history",
+        ]
+      : []),
+    ...(user.role === "admin" ? ["Companies", "Users", "Settings"] : []),
   ];
   const name = (id) => companies.find((c) => c.id == id)?.name;
   const rows = entries.filter(
@@ -338,20 +532,8 @@ function Desk({ user }) {
       lock(false);
     }
   }
-  const debts = all
-    .filter((r) => ["Tax", "Payable", "Receivable"].includes(r.kind))
-    .map((r) => ({
-      ...r,
-      due:
-        all.find((p) => p.parent === r.id && p.kind === "Reschedule")?.date ||
-        r.date,
-      left:
-        +r.amount -
-        (sum(
-          all.filter((p) => p.parent === r.id),
-          "Payment",
-        ) || 0),
-    }));
+  const debts = balances(all);
+  const transfers = all.filter((r) => r.kind === "Stock transfer");
   const options = companies
     .filter((c) => c.active)
     .map((c) => (
@@ -367,11 +549,19 @@ function Desk({ user }) {
           <h2>
             <Layers /> GroupSync
           </h2>
-          <small>SUPUN GROUP</small>
+          <small>{query.data.settings.name}</small>
           {pages.map((p) => (
-            <NavLink key={p} to={"/" + p} className={page === p ? "on" : ""}>
-              {p}
-            </NavLink>
+            <React.Fragment key={p}>
+              {headings[p] && (
+                <small className="group-label">{headings[p]}</small>
+              )}
+              <NavLink to={"/" + p} className={page === p ? "on" : ""}>
+                {p}
+                {p === "Alerts" && query.data.reminders.length > 0
+                  ? " (" + query.data.reminders.length + ")"
+                  : ""}
+              </NavLink>
+            </React.Fragment>
           ))}
           <hr />
           {user.name} · {user.role}
@@ -399,27 +589,30 @@ function Desk({ user }) {
             value={month}
             onChange={(e) => e.target.value && period(e.target.value)}
           />
-          <button onClick={() => toggle(!dark)}>
+          <input
+            aria-label="Global search"
+            placeholder="Search register"
+            value={search}
+            onChange={(e) => {
+              find(e.target.value);
+              if (page !== "Register") location.hash = "/Register";
+            }}
+          />
+          <button aria-label="Theme" onClick={() => toggle(!dark)}>
             <Moon />
           </button>
         </header>
         <small>SUPUN GROUP / {page.toUpperCase()}</small>
         <h1>{page}</h1>
-        {page === "Overview" && (
+        {page === "Security" && <Security user={user} />}
+        {page === "Overview" && !stock && (
           <>
             <p>
               Published records · LKR · {month} ·{" "}
               {current.filter((r) => r.kind === "Revenue").length} revenue
               submissions
             </p>
-            <div className="cards">
-              {["Revenue", "Budget", "Cost of sales", "Expense"].map((k) => (
-                <section key={k}>
-                  {k}
-                  <h2>{money(sum(current, k))}</h2>
-                </section>
-              ))}
-            </div>
+            <Overview {...{ current, companies, debts, entries, company }} />
             <section>
               <h2>
                 Monthly revenue <ArrowUpRight />
@@ -431,6 +624,68 @@ function Desk({ user }) {
               across all periods →
             </NavLink>
           </>
+        )}
+        {page === "Alerts" && !stock && (
+          <section>
+            <h2>Today's reminders</h2>
+            {query.data.reminders
+              .filter((x) => all.some((r) => r.id === x.entry))
+              .map((x) => (
+                <p key={x.id}>
+                  {x.category} #{x.entry} · {x.due}
+                </p>
+              ))}
+            {!query.data.reminders.length && (
+              <p>No reminders generated today.</p>
+            )}
+          </section>
+        )}
+        {reports.includes(page) && !stock && (
+          <Reports
+            key={page + company}
+            {...{
+              page,
+              entries: [...entries, ...query.data.incoming],
+              companies,
+              company,
+              month,
+              user,
+              change,
+              allowed,
+              history: query.data.reconciliations,
+            }}
+          />
+        )}
+        {page === "Stock history" && (
+          <section>
+            <h2>Published transfers</h2>
+            {transfers.map((r) => {
+              const m = metadata(r);
+              const received = all
+                .filter((p) => p.parent === r.id && p.kind === "Stock receipt")
+                .reduce((n, p) => n + units(metadata(p).quantity), 0n);
+              return (
+                <p key={r.id}>
+                  {r.date} · {r.reference} · {m.warehouse} → {m.receiving} ·{" "}
+                  {m.item} ·{" "}
+                  {m.quantity
+                    ? fmt(received) +
+                      " / " +
+                      m.quantity +
+                      " " +
+                      m.unit +
+                      " · " +
+                      (received === units(m.quantity)
+                        ? "Received"
+                        : received
+                          ? "Partially received"
+                          : "Dispatched")
+                    : "Quantity unavailable"}
+                </p>
+              );
+            })}
+            {!transfers.length && <p>No published transfers.</p>}
+          </section>
         )}
         {page === "Cash flow" && (
           <section>
@@ -498,7 +753,7 @@ function Desk({ user }) {
                     "YTD (reported months)",
                     "Budget variance",
                     "Gross profit",
-                    "After expenses",
+                    "Operating profit",
                   ].map((x) => (
                     <th key={x}>{x}</th>
                   ))}
@@ -510,28 +765,31 @@ function Desk({ user }) {
                   .map((c) => {
                     const data = all.filter((r) => r.company === c.id),
                       now = data.filter((r) => r.date.startsWith(month)),
-                      v = sum(now, "Revenue"),
-                      p = sum(
+                      v = total(now, "Revenue"),
+                      p = total(
                         data.filter((r) => r.date.startsWith(prior)),
                         "Revenue",
                       ),
-                      b = sum(now, "Budget"),
-                      cost = sum(now, "Cost of sales"),
-                      exp = sum(now, "Expense"),
-                      gp = v != null && cost != null ? v - cost : null;
+                      b = total(
+                        now.filter(
+                          (r) =>
+                            (metadata(r).category || "Revenue") === "Revenue" &&
+                            !metadata(r).version,
+                        ),
+                        "Budget",
+                      ),
+                      gp = profit(now)["Gross profit"];
                     return (
                       <tr key={c.id}>
                         <td>{c.name}</td>
-                        <td>{money(v)}</td>
-                        <td>{money(p)}</td>
+                        <td>{fmt(v)}</td>
+                        <td>{fmt(p)}</td>
                         <td>
-                          {v != null && p
-                            ? (((v - p) / p) * 100).toFixed(1) + "%"
-                            : "—"}
+                          {ratio(v != null && p != null ? v - p : null, p)}
                         </td>
                         <td>
-                          {money(
-                            sum(
+                          {fmt(
+                            total(
                               data.filter(
                                 (r) =>
                                   r.date.startsWith(String(year)) &&
@@ -541,11 +799,9 @@ function Desk({ user }) {
                             ),
                           )}
                         </td>
-                        <td>{money(v != null && b != null ? v - b : null)}</td>
-                        <td>{money(gp)}</td>
-                        <td>
-                          {money(gp != null && exp != null ? gp - exp : null)}
-                        </td>
+                        <td>{fmt(v != null && b != null ? v - b : null)}</td>
+                        <td>{fmt(gp)}</td>
+                        <td>{fmt(profit(now)["Operating profit"])}</td>
                       </tr>
                     );
                   })}
@@ -564,20 +820,21 @@ function Desk({ user }) {
               value={search}
               onChange={(e) => find(e.target.value)}
             />
-            {["xlsx", "pdf"].map((ext) => (
-              <a
-                key={ext}
-                className="mx-3 text-blue-600"
-                href={
-                  "/api/export/" +
-                  ext +
-                  "?" +
-                  new URLSearchParams({ month, company, search })
-                }
-              >
-                Download {ext.toUpperCase()}
-              </a>
-            ))}
+            {allowed("export") &&
+              ["xlsx", "pdf", "csv"].map((ext) => (
+                <a
+                  key={ext}
+                  className="mx-3 text-blue-600"
+                  href={
+                    "/api/export/" +
+                    ext +
+                    "?" +
+                    new URLSearchParams({ month, company, search })
+                  }
+                >
+                  Download {ext.toUpperCase()}
+                </a>
+              ))}
             <table>
               <thead>
                 <tr>
@@ -604,7 +861,54 @@ function Desk({ user }) {
                     <td>{r.kind}</td>
                     <td>
                       {r.reference}
+                      {query.data.documents
+                        .filter((d) => d.entry === r.id)
+                        .map((d) => (
+                          <p key={d.id}>
+                            <a href={"/api/documents/" + d.id}>
+                              Attachment #{d.id} ({d.extension})
+                            </a>
+                          </p>
+                        ))}
+                      {write &&
+                        allowed("attach") &&
+                        user.id === r.author &&
+                        r.state === "Draft" && (
+                          <label>
+                            Attach
+                            <input
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const data = new FormData();
+                                data.append("file", file);
+                                try {
+                                  await api(
+                                    "entries/" + r.id + "/documents",
+                                    data,
+                                  );
+                                  await query.refetch();
+                                } catch (error) {
+                                  alert(error);
+                                }
+                              }}
+                            />
+                          </label>
+                        )}
                       {r.parent && " #" + r.parent}
+                      {r.metadata && (
+                        <details>
+                          <summary>Details</summary>
+                          {Object.entries(metadata(r)).map(([k, v]) => (
+                            <p key={k}>
+                              {k}: {String(v)}
+                            </p>
+                          ))}
+                        </details>
+                      )}
+                      {r.buyer && <p>Buyer: {name(r.buyer)}</p>}
                       {r.source && (
                         <details>
                           <summary>Source</summary>
@@ -613,10 +917,57 @@ function Desk({ user }) {
                       )}
                     </td>
                     <td>{r.amount}</td>
-                    <td>{r.state}</td>
+                    <td>
+                      {r.state}
+                      {r.feedback && <p>{r.feedback}</p>}
+                      {write &&
+                        allowed("entry") &&
+                        user.id === r.author &&
+                        ["Draft", "Correction requested"].includes(r.state) &&
+                        [
+                          "Revenue",
+                          "Expense",
+                          "Budget",
+                          "Cost of sales",
+                          "Tax",
+                          "Payable",
+                          "Receivable",
+                          "Cash in",
+                          "Cash out",
+                          "Payment",
+                          "Net sales",
+                          "Discounts",
+                          "Sales returns",
+                          "Sales tax",
+                          "Operating income",
+                          "Finance income",
+                          "Finance costs",
+                          "Income tax",
+                          "Bank balance",
+                        ].includes(r.kind) && (
+                          <button
+                            onClick={() => {
+                              const amount = prompt("Correct amount", r.amount);
+                              if (amount) {
+                                const reason = prompt("Correction reason");
+                                if (reason)
+                                  change({
+                                    op: "correct",
+                                    id: r.id,
+                                    amount,
+                                    reason,
+                                  });
+                              }
+                            }}
+                          >
+                            Correct
+                          </button>
+                        )}
+                    </td>
                     <td>
                       {write &&
-                        (r.state === "Draft"
+                        allowed("workflow") &&
+                        (["Draft", "Correction requested"].includes(r.state)
                           ? user.id === r.author
                           : boss && user.id !== r.author) &&
                         next[r.state]?.map((t) => (
@@ -646,9 +997,9 @@ function Desk({ user }) {
             {!visible.length && <p>No records match this month and filter.</p>}
           </section>
         )}
-        {page === "New entry" && write && (
+        {page === "New entry" && write && allowed("entry") && (
           <form
-            key={month + company}
+            key={month + company + kind}
             onSubmit={async (e) => {
               e.preventDefault();
               const form = e.currentTarget,
@@ -678,16 +1029,57 @@ function Desk({ user }) {
             <label>
               Type
               <select value={kind} onChange={(e) => type(e.target.value)}>
-                {(stock ? ["Stock transfer"] : kinds).map((k) => (
+                {(stock
+                  ? ["Stock transfer", "Stock receipt"]
+                  : kinds.filter(
+                      (k) =>
+                        boss ||
+                        !["Elimination", "Consolidation policy"].includes(k),
+                    )
+                ).map((k) => (
                   <option key={k}>{k}</option>
                 ))}
               </select>
             </label>
-            {["Payment", "Reschedule"].includes(kind) && (
+            {kind === "Official extension" && (
+              <p>
+                Use the new official due date. Attach evidence in Register
+                before submitting.
+              </p>
+            )}
+            <datalist id="taxes">
+              {query.data.settings.tax_types.split(",").map((t) => (
+                <option key={t} value={t.trim()} />
+              ))}
+            </datalist>
+            <datalist id="accounts">
+              {query.data.settings.expenses.split(",").map((t) => (
+                <option key={t} value={t.trim()} />
+              ))}
+            </datalist>
+            <Fields {...{ kind, options }} />
+            {[
+              "Payment",
+              "Reschedule",
+              "Stock receipt",
+              "Official extension",
+              "Return filed",
+              "Credit note",
+              "Debit note",
+            ].includes(kind) && (
               <label>
-                Published obligation
+                Published parent
                 <select name="parent" required>
-                  {debts.map((r) => (
+                  {(kind === "Stock receipt"
+                    ? transfers
+                    : debts.filter((r) =>
+                        ["Debit note", "Credit note"].includes(kind)
+                          ? !!r.buyer
+                          : !["Official extension", "Return filed"].includes(
+                              kind,
+                            ) || r.kind === "Tax",
+                      )
+                  ).map((r) => (
                     <option value={r.id} key={r.id}>
                       #{r.id} {name(r.company)} · {r.reference} ·{" "}
                       {money(r.left)}
@@ -706,8 +1098,27 @@ function Desk({ user }) {
               />
             </label>
             <label>
-              Amount in LKR (zero for reschedule)
-              <input required name="amount" />
+              {kind === "Tax"
+                ? "Tax payable (use statutory date above)"
+                : "Amount in LKR"}
+              <input
+                required
+                name="amount"
+                {...([
+                  "Stock transfer",
+                  "Stock receipt",
+                  "Consolidation policy",
+                  "Official extension",
+                  "Return filed",
+                  "Reschedule",
+                ].includes(kind)
+                  ? {
+                      value: "0",
+                      readOnly: true,
+                      title: "Calculated or non-cash",
+                    }
+                  : {})}
+              />
             </label>
             <label>
               Reference / reason
@@ -728,7 +1139,10 @@ function Desk({ user }) {
                     "Type",
                     "Reference",
                     "Original due",
-                    "Current due",
+                    "Effective due",
+                    "Payment plan",
+                    "Status",
+                    "Return",
                     "Amount",
                     "Outstanding",
                   ].map((k) => (
@@ -743,48 +1157,127 @@ function Desk({ user }) {
                     <td>{name(r.company)}</td>
                     <td>{r.kind}</td>
                     <td>{r.reference}</td>
-                    <td>{r.date}</td>
+                    <td>{r.original}</td>
                     <td>{r.due}</td>
+                    <td>{r.plan}</td>
+                    <td>
+                      {r.age}
+                      {r.outstanding > 0n && r.due < today() ? " overdue" : ""}
+                    </td>
+                    <td>
+                      {r.kind === "Tax"
+                        ? r.filed
+                          ? "Filed"
+                          : metadata(r).return_due || "Unknown"
+                        : "—"}
+                    </td>
                     <td>{r.amount}</td>
-                    <td>{money(r.left)}</td>
+                    <td>{fmt(r.outstanding)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </section>
         )}
-        {page === "Calendar" && (
-          <section>
-            <Calendar
-              key={month}
-              initialDate={month + "-01"}
-              plugins={[dayGrid]}
-              events={debts
-                .filter((r) => r.left > 0.00005)
-                .map((r) => ({
-                  title:
-                    name(r.company) + " · " + r.reference + " " + money(r.left),
-                  start: r.due,
-                }))}
-              eventClick={(e) => alert(e.event.title)}
-              height="auto"
-            />
-          </section>
+        {page === "Calendar" && !stock && (
+          <CalendarView
+            {...{ month, all, debts, name, exportable: allowed("export") }}
+          />
         )}
-        {page === "Excel import" && boss && (
-          <Import {...{ companies, entries, change }} />
+        {page === "Excel import" && boss && allowed("import") && (
+          <>
+            <Import {...{ companies, entries, change }} />
+            <section>
+              <h2>Source archive</h2>
+              {query.data.batches.map((b) => (
+                <p key={b.id}>
+                  <a href={"/api/imports/" + b.id}>
+                    {b.filename} · {b.created_at} · #{b.author}
+                  </a>
+                </p>
+              ))}
+              <h2>Active imports</h2>
+              {Array.from(
+                new Set<string>(
+                  entries.filter((e) => e.batch && e.slot).map((e) => e.batch),
+                ),
+              ).map((batch) => {
+                const active = entries.filter(
+                  (e) => e.batch === batch && e.slot,
+                );
+                return (
+                  <p key={batch}>
+                    {JSON.parse(active[0].source).filename} · {active.length}{" "}
+                    entries · {batch}{" "}
+                    {user.id !== active[0].author && (
+                      <button
+                        onClick={() => {
+                          const reason = prompt(
+                            "Cancel or reverse every active entry in this batch? Enter reason.",
+                          );
+                          if (reason) change({ op: "rollback", batch, reason });
+                        }}
+                      >
+                        Rollback
+                      </button>
+                    )}
+                  </p>
+                );
+              })}
+            </section>
+          </>
         )}
-        {page === "Periods" && boss && (
+        {page === "Periods" && boss && allowed("period") && (
           <section>
             Closed months · {closed.join(", ") || "None"}{" "}
-            <button
-              onClick={() =>
-                confirm("Change month status?") &&
-                change({ op: "period", month })
-              }
-            >
-              {closed.includes(month) ? "Reopen" : "Close"} {month}
-            </button>
+            {(() => {
+              const p = query.data.periods.find((p) => p.month === month);
+              const actions = p?.closed
+                ? p.locked
+                  ? user.role === "admin"
+                    ? ["reopen"]
+                    : []
+                  : ["lock", "reopen"]
+                : p?.requested_by
+                  ? p.requested_by === user.id
+                    ? ["reopen"]
+                    : ["close", "reopen"]
+                  : ["request"];
+              return (
+                <div>
+                  <h2>
+                    {month} ·{" "}
+                    {p?.locked
+                      ? "Locked"
+                      : p?.closed
+                        ? "Closed"
+                        : p?.requested_by
+                          ? "Under review by #" + p.requested_by
+                          : "Open"}
+                  </h2>
+                  {actions.map((action) => (
+                    <button
+                      key={action}
+                      onClick={() => {
+                        const reason =
+                          action === "reopen"
+                            ? prompt("Reason for reopening")
+                            : undefined;
+                        if (
+                          action === "reopen"
+                            ? !reason
+                            : !confirm(action + " · " + month + "?")
+                        )
+                          return;
+                        change({ op: "period", month, action, reason });
+                      }}
+                    >
+                      {action === "request" ? "Request closure" : action}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
           </section>
         )}
         {page === "Audit history" && boss && (
@@ -796,6 +1289,97 @@ function Desk({ user }) {
             ))}
           </section>
         )}
+        {page === "Settings" && user.role === "admin" && (
+          <Settings data={query.data} change={change} />
+        )}
+        {page === "Users" &&
+          user.role === "admin" &&
+          [{}, ...query.data.users.filter((u) => u.id !== user.id)].map((u) => (
+            <form
+              key={u.id || 0}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const data = new FormData(form);
+                if (
+                  await change({
+                    ...Object.fromEntries(data),
+                    scope: data.getAll("scope"),
+                    op: "user",
+                    id: u.id,
+                  })
+                ) {
+                  form.reset();
+                  alert("Access saved");
+                }
+              }}
+            >
+              <h2>{u.name || "Create account"}</h2>
+              <input
+                name="name"
+                defaultValue={u.name}
+                required
+                placeholder="Name"
+              />
+              <input
+                name="email"
+                type="email"
+                required
+                defaultValue={u.email}
+                placeholder="Email"
+              />
+              <select name="role" defaultValue={u.role || "assistant"}>
+                {[
+                  "assistant",
+                  "accountant",
+                  "warehouse",
+                  "auditor",
+                  "director",
+                  "cfo",
+                  "admin",
+                ].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+              <label>
+                Assigned companies (admin, CFO and director have group access)
+                <select
+                  multiple
+                  name="scope"
+                  defaultValue={JSON.parse(u.scope || "[]").map(String)}
+                >
+                  {companies.map((c) => (
+                    <option value={c.id} key={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={72}
+                required={!u.id}
+                placeholder={
+                  u.id ? "Optional new password" : "Password (12+ characters)"
+                }
+              />
+              <label>
+                Role restrictions
+                <select name="profile_id" defaultValue={u.profile_id || ""}>
+                  <option value="">Standard base role</option>
+                  {query.data.profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.role})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button disabled={busy}>Save account</button>
+            </form>
+          ))}
         {page === "Companies" &&
           user.role === "admin" &&
           [{}, ...companies].map((c) => (
@@ -804,10 +1388,43 @@ function Desk({ user }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 const a = Object.fromEntries(new FormData(e.currentTarget));
-                change({ ...a, op: "company", id: c.id, active: !!a.active });
+                change({
+                  ...a,
+                  profile: Object.fromEntries(
+                    Object.keys(profileFields).map((k) => [k, a[k]]),
+                  ),
+                  op: "company",
+                  id: c.id,
+                  active: !!a.active,
+                });
               }}
             >
               #{c.id || "New"}{" "}
+              <details>
+                <summary>Legal identity and contacts</summary>
+                {Object.entries(profileFields).map(([k, label]) => (
+                  <label key={k}>
+                    {label}
+                    <input
+                      name={k}
+                      defaultValue={JSON.parse(c.profile || "{}")[k] || ""}
+                    />
+                  </label>
+                ))}
+                <label>
+                  Parent
+                  <select name="parent_id" defaultValue={c.parent_id || ""}>
+                    <option value="">None</option>
+                    {companies
+                      .filter((x) => x.id !== c.id)
+                      .map((x) => (
+                        <option value={x.id} key={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </details>
               <input
                 required
                 name="name"
@@ -820,6 +1437,27 @@ function Desk({ user }) {
                 placeholder="Classification"
                 defaultValue={c.category}
               />
+              <input
+                name="code"
+                placeholder="Unique code"
+                defaultValue={c.code}
+              />
+              <input
+                name="reporting_group"
+                placeholder="Reporting group"
+                defaultValue={c.reporting_group}
+              />
+              <label>
+                First fiscal month
+                <input
+                  type="number"
+                  min="1"
+                  max="12"
+                  required
+                  name="year_start"
+                  defaultValue={c.year_start || 1}
+                />
+              </label>
               <input
                 name="details"
                 placeholder="Registration / contacts"

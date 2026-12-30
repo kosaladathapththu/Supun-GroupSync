@@ -191,3 +191,104 @@ td details {
     padding: 4px;
   }
 }
+
+@media print {
+  aside,
+  header,
+  button,
+  form {
+    display: none !important;
+  }
+  main,
+  section {
+    padding: 0;
+    overflow: visible !important;
+  }
+  table {
+    font-size: 9pt;
+    min-width: 0 !important;
+  }
+  .shell {
+    display: block;
+    background: white;
+    color: black;
+  }
+}
+
+.cards section {
+  min-width: 215px;
+  margin: 0;
+  padding: 15px;
+  border-radius: 8px;
+}
+.cards h2 {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+aside a {
+  padding: 6px 12px;
+}
+section,
+form {
+  border-radius: 9px;
+}
+th {
+  color: inherit;
+  background: #64748b14;
+}
+td,
+th {
+  padding: 9px;
+}
+td {
+  font-variant-numeric: tabular-nums;
+}
+a[href^="/api/"] {
+  text-decoration: underline;
+  color: #397ee6;
+}
+select[multiple] {
+  min-width: 190px;
+}
+@media (min-width: 761px) {
+  aside {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: auto;
+  }
+}
+
+button.sort {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+@media print {
+  button.sort {
+    display: inline !important;
+  }
+}
+
+.fc .fc-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fc .fc-button {
+  margin: 0;
+}
+.fc .fc-toolbar-title {
+  font-size: 18px;
+}
+
+.group-label {
+  display: block;
+  margin: 12px 0 4px;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.cards section h2 {
+  font-size: 17px;
+}

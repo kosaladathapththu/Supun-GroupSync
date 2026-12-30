@@ -1,7 +1,10 @@
 <?php
 
+use App\DatabaseBackup;
+use App\Jobs\DeadlineReminders;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('group:user {email} {role} {scope?}', function () {
     $r = $this->argument('role');
@@ -15,3 +18,12 @@ Artisan::command('group:user {email} {role} {scope?}', function () {
     }
     User::forceCreate(['email' => $this->argument('email'), 'name' => $this->ask('Name'), 'role' => $r, 'scope' => json_encode($ids), 'password' => bcrypt($p)]);
 });
+
+Schedule::job(new DeadlineReminders)->hourly();
+
+Artisan::command('group:backup', function () {
+    $this->info(DatabaseBackup::create());
+})->purpose('Create and verify an encrypted MySQL backup');
+if (config('group.backup_time')) {
+    Schedule::command('group:backup')->dailyAt(config('group.backup_time'))->withoutOverlapping();
+}

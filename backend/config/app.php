@@ -65,6 +65,7 @@ return [
     |
     */
 
+    'reminder_days' => env('REMINDER_DAYS', '30,14,7,3,1,0'),
     'timezone' => 'Asia/Colombo',
 
     /*

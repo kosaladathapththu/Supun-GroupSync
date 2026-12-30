@@ -1,0 +1,38 @@
+name: GroupSync validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: groupsync_ci
+          MYSQL_USER: groupsync_ci
+          MYSQL_PASSWORD: disposable-ci-only
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: npm ci && npm test && npm run build
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, gd, mbstring, zip, pdo_mysql, pdo_sqlite
+      - working-directory: backend
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist
+          php artisan key:generate
+          php vendor/bin/phpunit
+          DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=groupsync_ci DB_USERNAME=groupsync_ci DB_PASSWORD=disposable-ci-only php vendor/bin/phpunit

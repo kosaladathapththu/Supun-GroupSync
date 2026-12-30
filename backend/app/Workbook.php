@@ -6,7 +6,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 
 class Workbook
 {
-    public static function read($path)
+    public static function read($path, ?string $selected = null, array $mapping = [])
     {
         $z = new \ZipArchive;
         if ($z->open($path) !== true || $z->numFiles > 500) {
@@ -22,8 +22,31 @@ class Workbook
         }
         $z->close();
         $reader = new Xlsx;
-        $old = in_array('GROUP REV', $reader->listWorksheetNames($path));
-        $sheet = $old ? 'GROUP REV' : '2026';
+        $sheets = $reader->listWorksheetNames($path);
+        if ($selected !== null && ! in_array($selected, $sheets, true)) {
+            throw new \DomainException;
+        }
+        $sheet = $selected ?? (in_array('GroupSync', $sheets, true) ? 'GroupSync' : (in_array('GROUP REV', $sheets, true) ? 'GROUP REV' : '2026'));
+        if ($mapping || ! in_array($sheet, ['GROUP REV', '2026'], true)) {
+            $s = $reader->setLoadSheetsOnly([$sheet])->load($path)->getSheetByName($sheet);
+            if (! $mapping) {
+                $headers = $s->rangeToArray('A1:G1', null, false, false)[0];
+                foreach ($headers as $index => $field) {
+                    if ($field === 'Revenue') {
+                        $field = 'Amount';
+                    }
+                    if (in_array($field, MonthlyTemplate::FIELDS, true)) {
+                        $mapping[$field] = chr(65 + $index);
+                    }
+                }
+            }
+            if (array_diff(['Company', 'Month', 'Amount'], array_keys($mapping)) || count(array_unique($mapping)) !== count($mapping)) {
+                throw new \DomainException;
+            }
+
+            return MonthlyTemplate::parse($s, $mapping);
+        }
+        $old = $sheet === 'GROUP REV';
         $s = $reader->setLoadSheetsOnly([$sheet])->load($path)->getSheetByName($sheet);
         if (! $s || $s->getCell($old ? 'B4' : 'C4')->getValue() != 'COMPANY') {
             throw new \DomainException;
