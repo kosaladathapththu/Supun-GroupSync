@@ -474,7 +474,7 @@ function Desk({ user }) {
     Overview: "Overview",
     "Profit & loss": "Financial intelligence",
     Balances: "Intercompany",
-    Forecast: "Treasury",
+    Alerts: "Management",
     Comparisons: "Reports",
     "Stock history": "Operations",
     Register: "Financial register",
@@ -485,9 +485,8 @@ function Desk({ user }) {
       ? [
           "Overview",
           ...(boss && allowed("workflow") ? ["Approval Centre"] : []),
-          ...reports,
+          ...reports.filter((item) => item !== "Forecast"),
           "Comparisons",
-          "Cash flow",
           "Obligations",
           "Calendar",
         ]

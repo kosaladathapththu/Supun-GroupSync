@@ -51,6 +51,7 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await page.getByText("Sign out").click();
   await expect(page.getByText("Sign in")).toBeVisible();
   await login("cfo");
+  await expect(page.getByRole("link", { name: /^(Forecast|Cash flow)$/ })).toHaveCount(0);
   await open("Approval Centre");
   await expect(page.getByText("Fictional demo only")).toBeVisible();
   await expect(
@@ -68,7 +69,6 @@ test("separate reviewer publishes and reports a fictional draft", async ({
     "Profit & loss",
     "Balances",
     "Reconciliation",
-    "Forecast",
     "Calendar",
     "Alerts",
     "Budget variance",

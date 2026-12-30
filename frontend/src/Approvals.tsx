@@ -26,9 +26,6 @@ export function Approvals({
   canReview = false,
   canWrite = false,
 }) {
-  const [stage, setStage] = useState("Submitted"),
-    [allMonths, expand] = useState(false),
-    [ids, select] = useState<number[]>([]);
   const pending = entries.filter(
     (r) =>
       r.kind === "Revenue" &&
@@ -36,6 +33,24 @@ export function Approvals({
       (!company || r.company == company),
   );
   const current = pending.filter((r) => r.date.startsWith(month));
+  const initial = current.length ? current : pending;
+  const [stage, setStage] = useState(
+    () =>
+      Object.keys(stages).find((k) => initial.some((r) => r.state === k)) ??
+      "Submitted",
+  );
+  const [allMonths, expand] = useState(
+    () => !current.length && !!pending.length,
+  );
+  const [ids, select] = useState<number[]>([]);
+  const latest = pending
+    .map((r) => r.date.slice(0, 7))
+    .sort()
+    .at(-1);
+  const preview = current.length
+    ? current
+    : pending.filter((r) => r.date.startsWith(latest));
+  const ready = pending.filter((r) => r.state === "Approved").length;
   if (summary) {
     const cash =
       page === "Cash flow" &&
@@ -65,20 +80,21 @@ export function Approvals({
         )}
         {!!pending.length && (
           <>
-            <h2>Unpublished revenue · {month}</h2>
+            <h2>
+              Revenue preview · {current.length ? month : latest} · LKR{" "}
+              {fmt(total(preview, "Revenue"))}
+            </h2>
+            {!current.length && (
+              <p>
+                No unpublished revenue for {month}. Showing the latest
+                unpublished month above.
+              </p>
+            )}
             <p>
-              {current.length
-                ? current.length +
-                  " records · LKR " +
-                  fmt(total(current, "Revenue"))
-                : "No pending revenue this month"}{" "}
-              · {pending.length} awaiting publication across all months for this
-              selection.
+              Across all months · {ready} approved and awaiting publication ·{" "}
+              {pending.length - ready} awaiting review or approval.
             </p>
-            <p>
-              Preview only. Published totals exclude these amounts. Profit also
-              requires cost and expense records.
-            </p>
+            <p>Published totals and charts exclude this preview.</p>
             <Link
               className="text-blue-600 underline"
               to={canReview ? "/Approval Centre" : "/Register"}

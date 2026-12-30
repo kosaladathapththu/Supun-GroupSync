@@ -230,7 +230,7 @@ Route::middleware('auth:sanctum')->prefix('api')->group(function () {
         }, 3);
     });
 });
-Route::get('/', fn () => response()->file(public_path('ui/index.html')));
+Route::get('/', fn () => response()->file(public_path('ui/index.html'), ['Cache-Control'=>'no-store']));
 
 Route::get('/api/export/{format}', function (Request $r, string $format) {
     $r->validate(['month' => 'required|date_format:Y-m', 'company' => 'nullable|integer', 'search' => 'nullable|string|max:200']);
