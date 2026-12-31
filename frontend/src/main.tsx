@@ -1,3 +1,4 @@
+import { Import } from "./Import";
 import { RevenueHome } from "./RevenueHome";
 import { Approvals } from "./Approvals";
 import { Settings, profileFields } from "./Settings";
@@ -253,194 +254,6 @@ function Trend({ rows, year }) {
     };
   }, [rows, year]);
   return <div ref={ref} style={{ height: 310 }} />;
-}
-function Import({ companies, entries, change }) {
-  const [b, set] = state<any>(),
-    [mapping, map] = state<any>({}),
-    [selected, pick] = state<number[]>([]);
-  const [sheet, chooseSheet] = state(""),
-    [columns, setColumns] = state<Record<string, string>>({});
-  async function preview(file) {
-    if (!file) return;
-    const f = new FormData();
-    f.append("file", file);
-    f.append("op", "preview");
-    if (sheet) f.append("sheet", sheet);
-    for (const [key, value] of Object.entries(columns))
-      if (value) f.append("columns[" + key + "]", value);
-    try {
-      const a = await api("change", f);
-      set(a);
-      map(
-        Object.fromEntries(
-          a.rows.map((r) => [
-            r.name,
-            companies.find((c) => c.name === r.name)?.id || "",
-          ]),
-        ),
-      );
-      pick([]);
-    } catch (e) {
-      set(null);
-      alert(e);
-    }
-  }
-  if (!b)
-    return (
-      <section>
-        <h2>Monthly financial import</h2>
-        <details>
-          <summary>Custom worksheet and column mapping</summary>
-          <label>
-            Worksheet name
-            <input
-              value={sheet}
-              onChange={(e) => chooseSheet(e.target.value)}
-            />
-          </label>
-          <p>
-            Leave columns blank to detect headers. For custom layouts enter
-            column letters for Company, Month and Amount, plus all applicable
-            optional fields. Data starts on row 2.
-          </p>
-          {[
-            "Company",
-            "Month",
-            "Amount",
-            "Kind",
-            "Category",
-            "Version",
-            "Reference",
-          ].map((k) => (
-            <label key={k}>
-              {k}
-              <input
-                maxLength={2}
-                value={columns[k] || ""}
-                onChange={(e) =>
-                  setColumns({ ...columns, [k]: e.target.value.toUpperCase() })
-                }
-              />
-            </label>
-          ))}
-        </details>
-        <p>
-          Choose GROUP REV, October 2026 or a GroupSync sheet with Company,
-          Month (YYYY-MM text), Revenue. Up to 4 MB.
-        </p>
-        <input
-          type="file"
-          accept=".xlsx"
-          onChange={(e) => preview(e.target.files?.[0])}
-        />
-      </section>
-    );
-  const eligible = b.rows
-    .map((r, i) =>
-      r.amount != null &&
-      mapping[r.name] &&
-      !entries.some((e) =>
-        r.kind && r.kind !== "Revenue"
-          ? e.slot === "import/" + mapping[r.name] + "/" + r.month + "/" + r.key
-          : e.slot?.startsWith(mapping[r.name] + "/" + r.month),
-      )
-        ? i
-        : -1,
-    )
-    .filter((i) => i >= 0);
-  return (
-    <section>
-      <button onClick={() => set(null)}>Change file</button>
-      <h2>
-        {b.filename} · {b.rows[0].sheet}
-      </h2>
-      {Array.from(new Set<string>(b.rows.map((r) => r.name))).map((n) => (
-        <label key={n}>
-          {n}{" "}
-          <select
-            value={mapping[n]}
-            onChange={(e) => {
-              map({ ...mapping, [n]: e.target.value });
-              pick([]);
-            }}
-          >
-            <option value="">Skip / map company</option>
-            {companies
-              .filter((c) => c.active)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-          </select>
-        </label>
-      ))}
-      <details>
-        <summary>Check monthly totals</summary>
-        {Object.entries<any>(b.totals).map(([m, t]) => (
-          <p key={m}>
-            {m} · reported {t.reported} · calculated {t.sum} · difference{" "}
-            {t.difference}
-          </p>
-        ))}
-      </details>
-      <p>
-        Missing, unmapped and existing months are excluded. Check source
-        formulas and confirm any AIG 26 → August mapping separately.
-      </p>
-      <button onClick={() => pick(eligible.filter((i) => !b.rows[i].warn))}>
-        Select eligible except AIG
-      </button>{" "}
-      <button
-        disabled={!selected.length}
-        onClick={async () => {
-          if (
-            confirm("Submit selected values and mappings for review?") &&
-            (await change({ op: "import", mapping, selected, key: b.key }))
-          )
-            set(null);
-        }}
-      >
-        Submit {selected.length}
-      </button>
-      <table>
-        <tbody>
-          {b.rows.map((r, i) => (
-            <tr key={i}>
-              <td>
-                {eligible.includes(i) ? (
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(i)}
-                    onChange={(e) =>
-                      pick(
-                        e.target.checked
-                          ? [...selected, i]
-                          : selected.filter((x) => x !== i),
-                      )
-                    }
-                  />
-                ) : r.amount == null ? (
-                  "Missing"
-                ) : mapping[r.name] ? (
-                  "Duplicate"
-                ) : (
-                  "Unmapped"
-                )}
-              </td>
-              <td>{r.cell}</td>
-              <td>{r.name}</td>
-              <td>
-                {r.header} → {r.month} {r.reference}
-              </td>
-              <td>{r.amount}</td>
-              <td>{String(r.raw ?? "")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
 }
 function Desk({ user }) {
   const query = useQuery({
@@ -1302,44 +1115,59 @@ function Desk({ user }) {
         )}
         {page === "Excel import" && boss && allowed("import") && (
           <>
-            <Import {...{ companies, entries, change }} />
+            <Import
+              {...{
+                companies,
+                entries,
+                change,
+                api,
+                busy,
+                periods: query.data.periods,
+              }}
+            />
             <section>
-              <h2>Source archive</h2>
-              {query.data.batches.map((b) => (
-                <p key={b.id}>
-                  <a href={"/api/imports/" + b.id}>
-                    {b.filename} · {b.created_at} · #{b.author}
-                  </a>
-                </p>
-              ))}
-              <h2>Active imports</h2>
-              {Array.from(
-                new Set<string>(
-                  entries.filter((e) => e.batch && e.slot).map((e) => e.batch),
-                ),
-              ).map((batch) => {
-                const active = entries.filter(
-                  (e) => e.batch === batch && e.slot,
-                );
-                return (
-                  <p key={batch}>
-                    {JSON.parse(active[0].source).filename} · {active.length}{" "}
-                    entries · {batch}{" "}
-                    {user.id !== active[0].author && (
-                      <button
-                        onClick={() => {
-                          const reason = prompt(
-                            "Cancel or reverse every active entry in this batch? Enter reason.",
-                          );
-                          if (reason) change({ op: "rollback", batch, reason });
-                        }}
-                      >
-                        Rollback
-                      </button>
-                    )}
+              <details>
+                <summary>Import history and rollback</summary>
+                <h2>Source archive</h2>
+                {query.data.batches.map((b) => (
+                  <p key={b.id}>
+                    <a href={"/api/imports/" + b.id}>
+                      {b.filename} · {b.created_at} · #{b.author}
+                    </a>
                   </p>
-                );
-              })}
+                ))}
+                <h2>Active imports</h2>
+                {Array.from(
+                  new Set<string>(
+                    entries
+                      .filter((e) => e.batch && e.slot)
+                      .map((e) => e.batch),
+                  ),
+                ).map((batch) => {
+                  const active = entries.filter(
+                    (e) => e.batch === batch && e.slot,
+                  );
+                  return (
+                    <p key={batch}>
+                      {JSON.parse(active[0].source).filename} · {active.length}{" "}
+                      entries · {batch}{" "}
+                      {user.id !== active[0].author && (
+                        <button
+                          onClick={() => {
+                            const reason = prompt(
+                              "Cancel or reverse every active entry in this batch? Enter reason.",
+                            );
+                            if (reason)
+                              change({ op: "rollback", batch, reason });
+                          }}
+                        >
+                          Rollback
+                        </button>
+                      )}
+                    </p>
+                  );
+                })}
+              </details>
             </section>
           </>
         )}

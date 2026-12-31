@@ -363,3 +363,53 @@ aside details a {
     grid-template-columns: 1fr;
   }
 }
+
+.importBox .filePicker {
+  text-align: center;
+  padding: 32px 15px;
+  border: 1px dashed #94a8c1;
+  border-radius: 8px;
+}
+.importBox .filePicker svg {
+  color: #2563eb;
+}
+.importBox .fileChoice {
+  position: relative;
+  display: inline-block;
+  background: #2563eb;
+  color: white;
+  padding: 10px 24px;
+  border-radius: 7px;
+  margin: 16px 0 8px;
+  overflow: hidden;
+}
+.fileChoice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.fileChoice:focus-within {
+  outline: 3px solid #f59e0b;
+}
+.importBox details {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.importBox h2 {
+  margin-top: 18px;
+}
+.importBox a {
+  display: inline-block;
+  color: #397ee6;
+  margin: 14px 0;
+}
+.importBox button {
+  margin: 12px 0;
+}
+.importBox [role="alert"] {
+  color: #d97706;
+}

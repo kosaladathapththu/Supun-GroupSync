@@ -20,3 +20,9 @@ if (! $app->environment('testing') || DB::connection()->getDatabaseName() !== 'g
 foreach (['admin', 'cfo'] as $role) {
     User::forceCreate(['role' => $role, 'email' => $role.'@example.invalid', 'name' => 'Fictional '.$role, 'password' => getenv('TEST_SECRET')]);
 }
+
+$book = new PhpOffice\PhpSpreadsheet\Spreadsheet;
+$sheet = $book->getActiveSheet();
+$sheet->setTitle('GroupSync');
+$sheet->fromArray([['Company','Month','Revenue'],['Supun Traders','2024-01',15],['Supun Traders','2024-02',20],['Supun Traders','2024-03',null]]);
+(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save(__DIR__.'/../../.local/fictional-import.xlsx');
