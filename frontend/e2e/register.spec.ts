@@ -45,7 +45,7 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await expect(page.locator("[name=amount]")).toHaveValue("");
   await open("Register");
   await page
-    .getByRole("button", { name: "Submitted", exact: true })
+    .getByRole("button", { name: "Submit for review", exact: true })
     .first()
     .click();
   await expect(
@@ -71,7 +71,7 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await expect(page.locator(".quickStats")).toContainText("12.50");
   await open("Register");
   await expect(
-    page.getByText("Reversed", { exact: true }).first(),
+    page.getByText("Reverse", { exact: true }).first(),
   ).toBeVisible();
   for (const name of [
     "Overview",
@@ -108,5 +108,12 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await expect(
     page.getByRole("button", { name: "Submit", exact: true }),
   ).toBeDisabled();
+  await page.getByRole("link", { name: /View overview/ }).click();
+  await expect(page.getByLabel("Revenue month")).toHaveValue("2024-02");
+  await expect(page.locator(".quickStats")).toContainText("20.00");
+  await page.getByLabel("Revenue month").selectOption("2024-01");
+  await expect(page.locator(".quickStats")).toContainText("15.00");
+  await page.getByText("View records", { exact: true }).click();
+  await expect(page.getByPlaceholder("Search this month")).toHaveCount(1);
   expect(errors).toEqual([]);
 });

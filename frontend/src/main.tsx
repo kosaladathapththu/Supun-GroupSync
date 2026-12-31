@@ -221,7 +221,7 @@ function Trend({ rows, year }) {
       color: ["#2563eb", "#f59e0b"],
       grid: { left: 74, right: 20, bottom: 28, top: 48 },
       tooltip: { trigger: "axis" },
-      legend: { textStyle: { color: "#8496ad" } },
+      legend: { top: 0, bottom: "auto", textStyle: { color: "#8496ad" } },
       xAxis: {
         type: "category",
         data: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "),
@@ -262,11 +262,12 @@ function Desk({ user }) {
     retry: false,
   });
   const [chosenMonth, period] = state(""),
+    [customMonth, customize] = state(false),
     [notice, notify] = state(""),
     [company, choose] = state(""),
     [search, find] = state(""),
     [dark, toggle] = state(false),
-    [hidden, collapse] = state(false),
+    [hidden, collapse] = state(window.innerWidth <= 760),
     [kind, type] = state(
       user.role === "warehouse" ? "Stock transfer" : "Revenue",
     ),
@@ -277,6 +278,9 @@ function Desk({ user }) {
   useEffect(() => {
     window.scrollTo(0, 0);
     notify("");
+    customize(false);
+    if (window.innerWidth <= 760) collapse(true);
+    if (page !== "Register") find("");
   }, [page]);
   if (!query.data)
     return <p>{query.error?.message || "Loading financial records…"}</p>;
@@ -378,14 +382,7 @@ function Desk({ user }) {
             <Layers /> GroupSync
           </h2>
           <small>{query.data.settings.name}</small>
-          {[
-            "Overview",
-            "Approval Centre",
-            "Register",
-            "New entry",
-            "Excel import",
-            "Comparisons",
-          ]
+          {["Overview", "Excel import", "New entry", "Register", "Comparisons"]
             .filter((p) => pages.includes(p))
             .map((p) => (
               <NavLink key={p} to={"/" + p} className={page === p ? "on" : ""}>
@@ -400,6 +397,7 @@ function Desk({ user }) {
               "Consolidation",
             ],
             Operations: [
+              "Approval Centre",
               "Balances",
               "Reconciliation",
               "Stock history",
@@ -448,42 +446,108 @@ function Desk({ user }) {
       )}
       <main>
         <header>
-          <button onClick={() => collapse(!hidden)}>
+          <button
+            aria-label="Menu"
+            aria-expanded={!hidden}
+            onClick={() => collapse(!hidden)}
+          >
             <Menu />
           </button>
-          <select
-            value={company}
-            onChange={(e) => {
-              choose(e.target.value);
-              find("");
-            }}
-          >
-            <option value="">All companies</option>
-            {options}
-          </select>
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => e.target.value && period(e.target.value)}
-          />
-          <input
-            aria-label="Global search"
-            placeholder="Search register"
-            value={search}
-            onChange={(e) => {
-              find(e.target.value);
-              if (page !== "Register") location.hash = "/Register";
-            }}
-          />
+          {![
+            "Excel import",
+            "Settings",
+            "Users",
+            "Companies",
+            "New entry",
+            "Security",
+            "Audit history",
+          ].includes(page) && (
+            <>
+              {page !== "Periods" && (
+                <select
+                  aria-label="Company"
+                  value={company}
+                  onChange={(e) => {
+                    choose(e.target.value);
+                    find("");
+                  }}
+                >
+                  <option value="">All companies</option>
+                  {options}
+                </select>
+              )}
+              {page === "Overview" && latest && !customMonth ? (
+                <select
+                  aria-label="Revenue month"
+                  value={month}
+                  onChange={(e) =>
+                    e.target.value === "other"
+                      ? customize(true)
+                      : period(e.target.value)
+                  }
+                >
+                  {Array.from(
+                    new Set<string>([
+                      month,
+                      ...revenueRows.map((r) => r.date.slice(0, 7)),
+                    ]),
+                  )
+                    .sort()
+                    .reverse()
+                    .map((m) => (
+                      <option key={m} value={m}>
+                        {new Date(m + "-01T12:00:00").toLocaleDateString(
+                          "en-GB",
+                          { month: "long", year: "numeric" },
+                        )}
+                      </option>
+                    ))}
+                  <option value="other">Other month...</option>
+                </select>
+              ) : (
+                <>
+                  <input
+                    aria-label="Month"
+                    type="month"
+                    value={month}
+                    onChange={(e) => e.target.value && period(e.target.value)}
+                  />
+                  {customMonth && page === "Overview" && (
+                    <button
+                      onClick={() => {
+                        period("");
+                        customize(false);
+                      }}
+                    >
+                      Latest revenue
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
           <button aria-label="Theme" onClick={() => toggle(!dark)}>
             <Moon />
           </button>
         </header>
 
-        <h1>{page}</h1>
+        <div className="pageHeading">
+          <h1>{page}</h1>
+          {page === "Overview" && (
+            <div className="shortcuts">
+              {pages.includes("Excel import") && (
+                <NavLink to="/Excel import">Import Excel</NavLink>
+              )}
+              <NavLink to="/Register">View records</NavLink>
+            </div>
+          )}
+        </div>
         {notice && (
           <p role="status" className="previewLine">
-            {notice}
+            {notice}{" "}
+            {notice === "Draft saved." && (
+              <NavLink to="/Register">Open draft in Register</NavLink>
+            )}
           </p>
         )}
         {page === "Approval Centre" && boss && allowed("workflow") && (
@@ -523,6 +587,10 @@ function Desk({ user }) {
         {page === "Overview" && !stock && (
           <>
             <RevenueHome
+              selectCompany={(id) => {
+                choose(String(id));
+                period(month);
+              }}
               rows={revenueRows}
               {...{ name, month, period, Trend }}
               review={boss && allowed("workflow")}
@@ -914,7 +982,16 @@ function Desk({ user }) {
                                 });
                             }}
                           >
-                            {t}
+                            {{
+                              Submitted: "Submit for review",
+                              Cancelled: "Cancel draft",
+                              Approved: "Approve",
+                              Published: "Publish",
+                              Reversed: "Reverse",
+                              Rejected: "Reject",
+                              "Correction requested": "Request changes",
+                              Draft: "Return to draft",
+                            }[t] || t}
                           </button>
                         ))}
                     </td>
@@ -922,7 +999,29 @@ function Desk({ user }) {
                 ))}
               </tbody>
             </table>
-            {!visible.length && <p>No records match this month and filter.</p>}
+            {!visible.length && (
+              <p>
+                No matching records for {month}.{" "}
+                {search ? (
+                  <button onClick={() => find("")}>Clear search</button>
+                ) : (
+                  rows.length > 0 && (
+                    <button
+                      onClick={() =>
+                        period(
+                          rows
+                            .map((r) => r.date.slice(0, 7))
+                            .sort()
+                            .at(-1),
+                        )
+                      }
+                    >
+                      Show latest records
+                    </button>
+                  )
+                )}
+              </p>
+            )}
           </section>
         )}
         {page === "New entry" && write && allowed("entry") && (
@@ -943,7 +1042,9 @@ function Desk({ user }) {
                 form.reset();
                 period(String(a.date).slice(0, 7));
                 find("");
-                notify("Draft saved. Open Register to submit it.");
+                choose(String(a.company));
+                notify("Draft saved.");
+                window.scrollTo(0, 0);
               }
             }}
           >
@@ -1115,6 +1216,11 @@ function Desk({ user }) {
         {page === "Excel import" && boss && allowed("import") && (
           <>
             <Import
+              showMonth={(m) => {
+                choose("");
+                period(m);
+                find("");
+              }}
               {...{
                 companies,
                 entries,

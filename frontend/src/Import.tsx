@@ -2,7 +2,15 @@ import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { FileSpreadsheet } from "lucide-react";
 
-export function Import({ companies, entries, change, api, periods, busy }) {
+export function Import({
+  companies,
+  entries,
+  change,
+  api,
+  periods,
+  busy,
+  showMonth,
+}) {
   const [b, set] = useState<any>(null),
     [mapping, map] = useState<Record<string, string>>({}),
     [excluded, skip] = useState<number[]>([]),
@@ -48,7 +56,9 @@ export function Import({ companies, entries, change, api, periods, busy }) {
           {saved} {saved === 1 ? "record" : "records"} imported
         </h2>
         <p>Available in reports now. Existing records were kept.</p>
-        <NavLink to="/Overview">View overview →</NavLink>{" "}
+        <NavLink className="resultLink" to="/Overview">
+          View overview →
+        </NavLink>{" "}
         <button
           onClick={() => {
             done(0);
@@ -66,8 +76,8 @@ export function Import({ companies, entries, change, api, periods, busy }) {
           <FileSpreadsheet size={36} />
           <h2>Choose an Excel workbook</h2>
           <p>
-            Company names are matched automatically. Existing entries and blank
-            cells are skipped.
+            Choose your .xlsx file, then click Submit. New records appear in
+            reports immediately.
           </p>
           <label className="fileChoice">
             {loading ? "Reading workbook…" : "Choose file"}
@@ -248,8 +258,16 @@ export function Import({ companies, entries, change, api, periods, busy }) {
         <button
           disabled={busy || !selected.length || !!repeated}
           onClick={async () => {
-            if (await change({ op: "import", mapping, selected, key: b.key }))
+            if (await change({ op: "import", mapping, selected, key: b.key })) {
+              showMonth(
+                selected
+                  .map((i) => b.rows[i].month)
+                  .sort()
+                  .at(-1),
+              );
               done(selected.length);
+              window.scrollTo(0, 0);
+            }
           }}
         >
           {busy
@@ -268,7 +286,25 @@ export function Import({ companies, entries, change, api, periods, busy }) {
               : "No new records to submit."}
           </span>
         )}
-        {skipped > 0 && <NavLink to="/Overview">View overview →</NavLink>}
+        {skipped > 0 && (
+          <NavLink
+            onClick={() =>
+              showMonth(
+                b.rows
+                  .filter(
+                    (r, i) =>
+                      status[i] === "Existing" || status[i] === "Occupied",
+                  )
+                  .map((r) => r.month)
+                  .sort()
+                  .at(-1),
+              )
+            }
+            to="/Overview"
+          >
+            View overview →
+          </NavLink>
+        )}
       </div>
       <details>
         <summary>Company matches</summary>

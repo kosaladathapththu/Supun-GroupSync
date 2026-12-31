@@ -9,6 +9,7 @@ export function RevenueHome({
   period,
   Trend,
   canWrite,
+  selectCompany,
 }) {
   const year = Number(month.slice(0, 4));
   const selected = rows.filter((r) => r.date.startsWith(month));
@@ -77,33 +78,45 @@ export function RevenueHome({
           </section>
         </div>
       )}
-      <div className="homeSplit">
-        <section>
-          <h2>Monthly revenue</h2>
-          {rows.some(
-            (r) =>
-              r.date.startsWith(String(year)) ||
-              r.date.startsWith(String(year - 1)),
-          ) ? (
-            <Trend rows={rows} year={year} />
-          ) : (
-            <p>No records in these years.</p>
+      {rows.length > 0 && (
+        <div className="homeSplit">
+          <section>
+            <h2>Monthly revenue</h2>
+            {rows.some(
+              (r) =>
+                r.date.startsWith(String(year)) ||
+                r.date.startsWith(String(year - 1)),
+            ) ? (
+              <Trend rows={rows} year={year} />
+            ) : (
+              <p>No records in these years.</p>
+            )}
+          </section>
+          {ranked.length > 0 && (
+            <section>
+              <h2>Revenue by company</h2>
+              <p>
+                {ranked.length} reporting · {label}
+              </p>
+              {ranked.map((r) => (
+                <div className="companyLine" key={r.id}>
+                  {ranked.length > 1 ? (
+                    <button
+                      className="companyLink"
+                      onClick={() => selectCompany(r.id)}
+                    >
+                      {name(r.id)}
+                    </button>
+                  ) : (
+                    <span>{name(r.id)}</span>
+                  )}
+                  <strong>{fmt(r.value)}</strong>
+                </div>
+              ))}
+            </section>
           )}
-        </section>
-        <section>
-          <h2>Revenue by company</h2>
-          <p>
-            {ranked.length} reporting · {label}
-          </p>
-          {ranked.map((r) => (
-            <div className="companyLine" key={r.id}>
-              <span>{name(r.id)}</span>
-              <strong>{fmt(r.value)}</strong>
-            </div>
-          ))}
-        </section>
-      </div>
-      <p>Figures cover reported entries only. Missing months are excluded.</p>
+        </div>
+      )}
       {!preview && pending.length > 0 && review && (
         <Link to="/Approval Centre">Review pending revenue →</Link>
       )}
