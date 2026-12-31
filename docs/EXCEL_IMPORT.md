@@ -6,7 +6,7 @@ Store originals outside the repository in Downloads. Verify without importing fr
 php tests/read.php "$env:USERPROFILE\Downloads\Revenue Report -Jan 25 - Dec 2025.xlsx" "$env:USERPROFILE\Downloads\GROUP REVENUE REPORT OCT 2026.xlsx"
 ~~~
 
-Use Excel import as admin or CFO. Load 2025 first. Check source ranges in README, monthly reconciliation and mappings. Confirm ambiguous names and AIG 26 manually. Select eligible positions. An independent reviewer publishes. Check overlapping months before processing the second file.
+As admin or CFO, choose an .xlsx file and click Import new records. The preview automatically matches exact active company names and selects new rows. Existing records and blanks are skipped. If the screen says Already imported, no action is needed. Confirm ambiguous names and the AIG 26 month separately. Expand the company, monthly totals or row details only when needed. An independent reviewer publishes the submitted records.
 
 For new files use a GroupSync worksheet with headers Company, Month, Revenue in A1:C1. Use text YYYY-MM, a unique company/month, blank for unknown or a numeric value with up to four decimal places. No formulas. Maximum 2,000 rows and 4 MB. No reported total is supplied in this format.
 
