@@ -97,15 +97,15 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await expect(
     page.getByText("Company matches", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Import 2 new records" }).click();
+  await page.getByRole("button", { name: "Submit 2 new records" }).click();
   await expect(page.getByText("2 records imported")).toBeVisible();
   await page.getByRole("button", { name: "Choose another file" }).click();
   await upload();
   await expect(
     page.getByText("Already imported", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Import .*new/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: "Submit", exact: true }),
+  ).toBeDisabled();
   expect(errors).toEqual([]);
 });

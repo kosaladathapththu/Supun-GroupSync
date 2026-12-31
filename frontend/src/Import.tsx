@@ -244,7 +244,7 @@ export function Import({ companies, entries, change, api, periods, busy }) {
           Include “AIG 26” as August 2026
         </label>
       )}
-      {count("Ready") > 0 ? (
+      <div className="importActions">
         <button
           disabled={busy || !selected.length || !!repeated}
           onClick={async () => {
@@ -253,15 +253,23 @@ export function Import({ companies, entries, change, api, periods, busy }) {
           }}
         >
           {busy
-            ? "Importing…"
-            : "Import " +
-              selected.length +
-              " new record" +
-              (selected.length === 1 ? "" : "s")}
+            ? "Submitting…"
+            : selected.length
+              ? "Submit " +
+                selected.length +
+                " new record" +
+                (selected.length === 1 ? "" : "s")
+              : "Submit"}
         </button>
-      ) : (
-        skipped > 0 && <NavLink to="/Overview">View overview →</NavLink>
-      )}
+        {!selected.length && (
+          <span>
+            {count("Ready")
+              ? "Select rows to submit."
+              : "No new records to submit."}
+          </span>
+        )}
+        {skipped > 0 && <NavLink to="/Overview">View overview →</NavLink>}
+      </div>
       <details>
         <summary>Company matches</summary>
         {names.filter((n) => mapping[n]).map(companySelect)}

@@ -413,3 +413,15 @@ aside details a {
 .importBox [role="alert"] {
   color: #d97706;
 }
+
+.importActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.importActions button:disabled {
+  background: #64748b;
+  opacity: 1;
+  cursor: not-allowed;
+}
