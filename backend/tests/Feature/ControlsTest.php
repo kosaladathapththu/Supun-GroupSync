@@ -216,4 +216,15 @@ class ControlsTest extends TestCase
         }
         $this->assertEquals(2, DB::table('entries')->where('state', 'Published')->count());
     }
+
+    public function test_finish_requires_independent_review_and_logs_all_steps(): void
+    {
+        $id = $this->add(['kind' => 'Revenue']);
+        $this->postJson('/api/change', ['op' => 'workflow', 'id' => $id, 'target' => 'Submitted'])->assertOk();
+        $action = ['op' => 'bulk', 'ids' => [$id], 'target' => 'Finish'];
+        $this->postJson('/api/change', $action)->assertForbidden();
+        $this->actingAs($this->reviewer)->postJson('/api/change', $action)->assertOk();
+        $this->assertDatabaseHas('entries', ['id' => $id, 'state' => 'Published']);
+        $this->assertEquals(3, DB::table('events')->where('action', 'bulk')->count());
+    }
 }

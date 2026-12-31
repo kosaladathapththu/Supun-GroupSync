@@ -1,3 +1,4 @@
+import { RevenueHome } from "./RevenueHome";
 import { Approvals } from "./Approvals";
 import { Settings, profileFields } from "./Settings";
 import { Overview } from "./Analysis";
@@ -447,11 +448,8 @@ function Desk({ user }) {
     queryFn: () => api("data"),
     retry: false,
   });
-  const [month, period] = state(
-      new Date()
-        .toLocaleDateString("sv-SE", { timeZone: "Asia/Colombo" })
-        .slice(0, 7),
-    ),
+  const [chosenMonth, period] = state(""),
+    [notice, notify] = state(""),
     [company, choose] = state(""),
     [search, find] = state(""),
     [dark, toggle] = state(false),
@@ -463,23 +461,39 @@ function Desk({ user }) {
   const page =
     decodeURIComponent(useLocation().pathname.slice(1)) ||
     (user.role === "warehouse" ? "Stock history" : "Overview");
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    notify("");
+  }, [page]);
   if (!query.data)
     return <p>{query.error?.message || "Loading financial records…"}</p>;
   const { companies, entries, audit, closed } = query.data;
+  const revenueRows = entries.filter(
+    (r) =>
+      (!company || r.company == company) &&
+      r.kind === "Revenue" &&
+      (["Approved", "Published"].includes(r.state) ||
+        (!!r.batch && ["Submitted", "Review"].includes(r.state))),
+  );
+  const latest = revenueRows
+    .map((r) => r.date.slice(0, 7))
+    .sort()
+    .at(-1);
+  const month =
+    chosenMonth ||
+    ([
+      "Overview",
+      "Approval Centre",
+      "Comparisons",
+      "Register",
+      "Explorer",
+    ].includes(page) &&
+      latest) ||
+    today().slice(0, 7);
   const allowed = (key) => query.data.permissions.includes(key);
   const boss = ["cfo", "admin"].includes(user.role),
     write = !["director", "auditor", "viewer"].includes(user.role),
     stock = user.role === "warehouse";
-  const headings: Record<string, string> = {
-    Overview: "Overview",
-    "Profit & loss": "Financial intelligence",
-    Balances: "Intercompany",
-    Alerts: "Management",
-    Comparisons: "Reports",
-    "Stock history": "Operations",
-    Register: "Financial register",
-    "Excel import": "Administration",
-  };
   const pages = [
     ...(!stock
       ? [
@@ -527,7 +541,8 @@ function Desk({ user }) {
       await query.refetch();
       return true;
     } catch (e) {
-      alert(e);
+      notify(String(e));
+      window.scrollTo(0, 0);
       return false;
     } finally {
       lock(false);
@@ -551,19 +566,62 @@ function Desk({ user }) {
             <Layers /> GroupSync
           </h2>
           <small>{query.data.settings.name}</small>
-          {pages.map((p) => (
-            <React.Fragment key={p}>
-              {headings[p] && (
-                <small className="group-label">{headings[p]}</small>
-              )}
-              <NavLink to={"/" + p} className={page === p ? "on" : ""}>
+          {[
+            "Overview",
+            "Approval Centre",
+            "Register",
+            "New entry",
+            "Excel import",
+            "Comparisons",
+          ]
+            .filter((p) => pages.includes(p))
+            .map((p) => (
+              <NavLink key={p} to={"/" + p} className={page === p ? "on" : ""}>
                 {p}
-                {p === "Alerts" && query.data.reminders.length > 0
-                  ? " (" + query.data.reminders.length + ")"
-                  : ""}
               </NavLink>
-            </React.Fragment>
-          ))}
+            ))}
+          {Object.entries({
+            Reports: [
+              "Profit & loss",
+              "Budget variance",
+              "Explorer",
+              "Consolidation",
+            ],
+            Operations: [
+              "Balances",
+              "Reconciliation",
+              "Stock history",
+              "Obligations",
+              "Calendar",
+              "Alerts",
+            ],
+            "Settings & access": [
+              "Security",
+              "Periods",
+              "Audit history",
+              "Companies",
+              "Users",
+              "Settings",
+            ],
+          }).map(
+            ([title, items]) =>
+              items.some((p) => pages.includes(p)) && (
+                <details key={title} open={items.includes(page)}>
+                  <summary>{title}</summary>
+                  {items
+                    .filter((p) => pages.includes(p))
+                    .map((p) => (
+                      <NavLink
+                        key={p}
+                        to={"/" + p}
+                        className={page === p ? "on" : ""}
+                      >
+                        {p}
+                      </NavLink>
+                    ))}
+                </details>
+              ),
+          )}
           <hr />
           {user.name} · {user.role}
           <button
@@ -581,8 +639,14 @@ function Desk({ user }) {
           <button onClick={() => collapse(!hidden)}>
             <Menu />
           </button>
-          <select value={company} onChange={(e) => choose(e.target.value)}>
-            <option value="">All accessible entities</option>
+          <select
+            value={company}
+            onChange={(e) => {
+              choose(e.target.value);
+              find("");
+            }}
+          >
+            <option value="">All companies</option>
             {options}
           </select>
           <input
@@ -603,8 +667,13 @@ function Desk({ user }) {
             <Moon />
           </button>
         </header>
-        <small>SUPUN GROUP / {page.toUpperCase()}</small>
+
         <h1>{page}</h1>
+        {notice && (
+          <p role="status" className="previewLine">
+            {notice}
+          </p>
+        )}
         {page === "Approval Centre" && boss && allowed("workflow") && (
           <Approvals
             key={company + month}
@@ -620,53 +689,38 @@ function Desk({ user }) {
             }}
           />
         )}
-        {!stock &&
-          [
-            "Overview",
-            "Cash flow",
-            "Profit & loss",
-            "Comparisons",
-            "Budget variance",
-            "Forecast",
-            "Explorer",
-            "Obligations",
-          ].includes(page) && (
-            <Approvals
-              summary
-              {...{
-                entries,
-                company,
-                month,
-                user,
-                name,
-                change,
-                busy,
-                periods: query.data.periods,
-                page,
-                canReview: boss && allowed("workflow"),
-                canWrite: write && allowed("entry"),
-              }}
-            />
-          )}
+        {!stock && page === "Cash flow" && (
+          <Approvals
+            summary
+            {...{
+              entries,
+              company,
+              month,
+              user,
+              name,
+              change,
+              busy,
+              periods: query.data.periods,
+              page,
+              canReview: boss && allowed("workflow"),
+              canWrite: write && allowed("entry"),
+            }}
+          />
+        )}
         {page === "Security" && <Security user={user} />}
         {page === "Overview" && !stock && (
           <>
-            <p>
-              Published records · LKR · {month} ·{" "}
-              {current.filter((r) => r.kind === "Revenue").length} revenue
-              submissions
-            </p>
-            <Overview {...{ current, companies, debts, entries, company }} />
-            <section>
-              <h2>
-                Monthly revenue <ArrowUpRight />
-              </h2>
-              <Trend rows={all} year={year} />
-            </section>
-            <NavLink to="/Obligations">
-              {debts.filter((r) => r.left > 0.00005).length} open obligations
-              across all periods →
-            </NavLink>
+            <RevenueHome
+              rows={revenueRows}
+              {...{ name, month, period, Trend }}
+              review={boss && allowed("workflow")}
+              canWrite={write && allowed("entry")}
+            />
+            <details className="moreMetrics">
+              <summary>More financial figures · Published only</summary>
+              <Overview {...{ current, companies, debts, entries, company }} />
+              <NavLink to="/Obligations">Open obligations</NavLink>
+            </details>
           </>
         )}
         {page === "Alerts" && !stock && (
@@ -1018,10 +1072,28 @@ function Desk({ user }) {
                           <button
                             key={t}
                             onClick={() => {
-                              const comment = prompt(
-                                t + " • Optional review comment",
-                              );
-                              if (comment !== null)
+                              const comment = [
+                                "Correction requested",
+                                "Rejected",
+                                "Reversed",
+                              ].includes(t)
+                                ? prompt(t + " · Reason")
+                                : null;
+                              if (
+                                [
+                                  "Correction requested",
+                                  "Rejected",
+                                  "Reversed",
+                                ].includes(t) &&
+                                !comment
+                              )
+                                return;
+                              if (
+                                ["Published", "Cancelled"].includes(t) &&
+                                !confirm(t + " · " + r.reference + "?")
+                              )
+                                return;
+                              if (!busy)
                                 change({
                                   op: "workflow",
                                   id: r.id,
@@ -1057,9 +1129,9 @@ function Desk({ user }) {
                 return alert("Enter up to four decimal places");
               if (await change({ ...a, op: "add", kind })) {
                 form.reset();
-                alert(
-                  "Draft saved. Open Register for the entry month to submit.",
-                );
+                period(String(a.date).slice(0, 7));
+                find("");
+                notify("Draft saved. Open Register to submit it.");
               }
             }}
           >

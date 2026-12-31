@@ -137,7 +137,7 @@ Route::middleware('auth:sanctum')->prefix('api')->group(function () {
                 auditEvent('Correction', $data + ['before' => $entry->amount, 'company' => $entry->company]);
             } elseif (in_array($op, ['workflow', 'bulk'], true)) {
                 $bulk = $op === 'bulk';
-                $r->validate(['target' => $bulk ? 'required|in:Review,Approved,Published' : 'required|string', 'comment' => 'nullable|string|max:500']);
+                $r->validate(['target' => $bulk ? 'required|in:Review,Approved,Published,Finish' : 'required|string', 'comment' => 'nullable|string|max:500']);
                 if ($bulk) {
                     abort_unless(manager(), 403);
                     $ids = $r->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'required|integer|distinct'])['ids'];
@@ -148,35 +148,44 @@ Route::middleware('auth:sanctum')->prefix('api')->group(function () {
                 foreach ($ids as $id) {
                     $row = DB::table('entries')->whereIn('company', entities()->select('id'))->find($id);
                     abort_unless($row, 403);
-                    $target = $r->target;
+
                     $comment = $r->comment;
                     requireOpen(substr($row->date, 0, 7));
                     $e = DB::table('entries')->lockForUpdate()->find($id);
                     abort_if($bulk && $e->kind !== 'Revenue', 422, 'Bulk actions are for revenue only');
-                    $next = ['Draft' => ['Submitted', 'Cancelled'], 'Submitted' => ['Review', 'Rejected', 'Correction requested'], 'Review' => ['Approved', 'Rejected', 'Correction requested'], 'Correction requested' => ['Draft', 'Cancelled'], 'Approved' => ['Published'], 'Published' => ['Reversed']];
-                    abort_unless(in_array($target, $next[$e->state] ?? []), 409, 'Refresh the workflow');
-                    abort_unless(in_array($e->state, ['Draft', 'Correction requested']) ? $e->author == Auth::id() : manager() && $e->author != Auth::id(), 403, 'A separate reviewer is required');
-                    abort_if(in_array($target, ['Correction requested', 'Reversed', 'Rejected']) && ! $comment, 422, 'Reason required');
-                    abort_if($role === 'warehouse' && ! in_array($e->kind, ['Stock transfer', 'Stock receipt']), 403);
-                    if ($e->kind === 'Consolidation policy' && $target === 'Approved') {
-                        abort_unless($role === 'cfo', 403, 'CFO approval required');
+                    $steps = $bulk && $r->target === 'Finish' ? match ($e->state) {
+                        'Submitted' => ['Review', 'Approved', 'Published'],
+                        'Review' => ['Approved', 'Published'],
+                        'Approved' => ['Published'],
+                        default => abort(409, 'Refresh the revenue list'),
+                    } : [$r->target];
+                    foreach ($steps as $target) {
+                        $next = ['Draft' => ['Submitted', 'Cancelled'], 'Submitted' => ['Review', 'Rejected', 'Correction requested'], 'Review' => ['Approved', 'Rejected', 'Correction requested'], 'Correction requested' => ['Draft', 'Cancelled'], 'Approved' => ['Published'], 'Published' => ['Reversed']];
+                        abort_unless(in_array($target, $next[$e->state] ?? []), 409, 'Refresh the workflow');
+                        abort_unless(in_array($e->state, ['Draft', 'Correction requested']) ? $e->author == Auth::id() : manager() && $e->author != Auth::id(), 403, 'A separate reviewer is required');
+                        abort_if(in_array($target, ['Correction requested', 'Reversed', 'Rejected']) && ! $comment, 422, 'Reason required');
+                        abort_if($role === 'warehouse' && ! in_array($e->kind, ['Stock transfer', 'Stock receipt']), 403);
+                        if ($e->kind === 'Consolidation policy' && $target === 'Approved') {
+                            abort_unless($role === 'cfo', 403, 'CFO approval required');
+                        }
+                        if ($e->kind === 'Official extension' && in_array($target, ['Submitted', 'Approved', 'Published'])) {
+                            abort_unless(DB::table('attachments')->where('entry', $id)->exists(), 422, 'Attach evidence of the official extension');
+                        }
+                        if ($target == 'Published' && $e->parent) {
+                            EntryDetails::validateChild($e);
+                        }
+                        if ($target === 'Reversed' && $e->kind === 'Debit note') {
+                            $parent = DB::table('entries')->lockForUpdate()->find($e->parent);
+                            $others = DB::table('entries')->where('parent', $e->parent)->where('state', 'Published')->where('id', '!=', $id)->lockForUpdate()->get();
+                            abort_if(bccomp(Intercompany::outstanding($parent, $others), 0, 4) < 0, 409, 'Reverse dependent settlements first');
+                        }
+                        if ($target == 'Reversed') {
+                            abort_if(DB::table('entries')->where('parent', $id)->where('state', 'Published')->exists(), 409, 'Reverse dependent records first');
+                        }
+                        DB::table('entries')->where('id', $id)->update(['state' => $target, 'reversed_on' => $target === 'Reversed' ? today() : null, 'feedback' => $comment ?? $e->feedback, 'updated_at' => now()] + (in_array($target, ['Cancelled', 'Rejected', 'Reversed']) ? ['slot' => null, 'invoice_key' => null] : []));
+                        auditEvent($op, ['before' => $e->state, 'company' => $e->company] + compact('id', 'target', 'comment'));
+                        $e->state = $target;
                     }
-                    if ($e->kind === 'Official extension' && in_array($target, ['Submitted', 'Approved', 'Published'])) {
-                        abort_unless(DB::table('attachments')->where('entry', $id)->exists(), 422, 'Attach evidence of the official extension');
-                    }
-                    if ($target == 'Published' && $e->parent) {
-                        EntryDetails::validateChild($e);
-                    }
-                    if ($target === 'Reversed' && $e->kind === 'Debit note') {
-                        $parent = DB::table('entries')->lockForUpdate()->find($e->parent);
-                        $others = DB::table('entries')->where('parent', $e->parent)->where('state', 'Published')->where('id', '!=', $id)->lockForUpdate()->get();
-                        abort_if(bccomp(Intercompany::outstanding($parent, $others), 0, 4) < 0, 409, 'Reverse dependent settlements first');
-                    }
-                    if ($target == 'Reversed') {
-                        abort_if(DB::table('entries')->where('parent', $id)->where('state', 'Published')->exists(), 409, 'Reverse dependent records first');
-                    }
-                    DB::table('entries')->where('id', $id)->update(['state' => $target, 'reversed_on' => $target === 'Reversed' ? today() : null, 'feedback' => $comment ?? $e->feedback, 'updated_at' => now()] + (in_array($target, ['Cancelled', 'Rejected', 'Reversed']) ? ['slot' => null, 'invoice_key' => null] : []));
-                    auditEvent($op, ['before' => $e->state, 'company' => $e->company] + compact('id', 'target', 'comment'));
                 }
             } elseif ($op === 'rollback') {
                 abort_unless(manager(), 403);
@@ -230,7 +239,7 @@ Route::middleware('auth:sanctum')->prefix('api')->group(function () {
         }, 3);
     });
 });
-Route::get('/', fn () => response()->file(public_path('ui/index.html'), ['Cache-Control'=>'no-store']));
+Route::get('/', fn () => response()->file(public_path('ui/index.html'), ['Cache-Control' => 'no-store']));
 
 Route::get('/api/export/{format}', function (Request $r, string $format) {
     $r->validate(['month' => 'required|date_format:Y-m', 'company' => 'nullable|integer', 'search' => 'nullable|string|max:200']);

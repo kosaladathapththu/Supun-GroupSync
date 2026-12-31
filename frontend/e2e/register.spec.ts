@@ -22,7 +22,10 @@ test("separate reviewer publishes and reports a fictional draft", async ({
     await expect(page.locator("aside")).toBeVisible();
   };
   const open = async (name) => {
-    await page.getByRole("link", { name, exact: true }).click();
+    const item = page.locator("aside").getByText(name, { exact: true });
+    if (!(await item.isVisible()))
+      await item.locator("xpath=ancestor::details").locator("summary").click();
+    await item.click();
     await expect(page.locator("h1")).toHaveText(name);
   };
   await login("admin");
@@ -51,15 +54,22 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   await page.getByText("Sign out").click();
   await expect(page.getByText("Sign in")).toBeVisible();
   await login("cfo");
-  await expect(page.getByRole("link", { name: /^(Forecast|Cash flow)$/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: /^(Forecast|Cash flow)$/ }),
+  ).toHaveCount(0);
   await open("Approval Centre");
   await expect(page.getByText("Fictional demo only")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Select eligible" }),
   ).toBeEnabled();
+  await page.getByRole("button", { name: "Select eligible" }).click();
+  await page
+    .getByRole("button", { name: "Approve and publish (1)", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText("1 published");
+  await open("Overview");
+  await expect(page.locator(".quickStats")).toContainText("12.50");
   await open("Register");
-  for (const name of ["Review", "Approved", "Published"])
-    await page.getByRole("button", { name, exact: true }).first().click();
   await expect(
     page.getByText("Reversed", { exact: true }).first(),
   ).toBeVisible();

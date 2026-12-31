@@ -118,36 +118,49 @@ export function Approvals({
         : "";
   const eligible = rows.filter((r) => !reason(r));
   const selected = eligible.filter((r) => ids.includes(r.id));
-  async function advance() {
-    const comment = prompt(
-      actions[stage] +
-        " for " +
-        selected.length +
-        " revenue records totalling LKR " +
-        fmt(total(selected, "Revenue")) +
-        "? Enter a comment or press OK to confirm.",
-    );
-    if (comment === null) return;
+  const [message, setMessage] = useState("");
+  async function advance(finish = false) {
+    const publish = finish || stage === "Approved";
+    const label = stage === "Approved" ? "Publish" : "Approve and publish";
+    if (
+      publish &&
+      !confirm(
+        label +
+          " " +
+          selected.length +
+          " revenue records for " +
+          (company ? name(company) : "all accessible companies") +
+          " (" +
+          (allMonths ? "all months" : month) +
+          ") totalling LKR " +
+          fmt(total(selected, "Revenue")) +
+          "?",
+      )
+    )
+      return;
     if (
       await change({
         op: "bulk",
         ids: selected.map((r) => r.id),
-        target: stages[stage],
-        comment,
+        target: finish ? "Finish" : stages[stage],
       })
     ) {
       select([]);
-      if (stage !== "Approved") setStage(stages[stage]);
-      else alert("Published. Open Overview and choose a published month.");
+      if (!publish) setStage(stages[stage]);
+      setMessage(
+        publish
+          ? selected.length + " published."
+          : selected.length + " moved to " + stages[stage] + ".",
+      );
     }
   }
   return (
     <section>
-      <h2>Revenue awaiting publication</h2>
-      <p>
-        {company ? name(company) : "All accessible entities"} · {pending.length}{" "}
-        pending across all months. Check amounts and sources before each step.
-      </p>
+      {message && (
+        <p role="status">
+          {message} <Link to="/Overview">View overview →</Link>
+        </p>
+      )}
       <label>
         <input
           type="checkbox"
@@ -157,7 +170,7 @@ export function Approvals({
             select([]);
           }}
         />{" "}
-        All months (otherwise {month})
+        Show all months
       </label>
       {Object.keys(stages).map((k) => (
         <button
@@ -185,9 +198,15 @@ export function Approvals({
       <button disabled={busy} onClick={() => select([])}>
         Clear
       </button>
-      <button disabled={busy || !selected.length} onClick={advance}>
-        {actions[stage]} selected ({selected.length})
+      <button disabled={busy || !selected.length} onClick={() => advance(true)}>
+        {stage === "Approved" ? "Publish" : "Approve and publish"} (
+        {selected.length})
       </button>
+      {stage !== "Approved" && (
+        <button disabled={busy || !selected.length} onClick={() => advance()}>
+          {actions[stage]} only
+        </button>
+      )}
       {!rows.length ? (
         <p>
           No matching records. Try All months, another stage or All accessible
