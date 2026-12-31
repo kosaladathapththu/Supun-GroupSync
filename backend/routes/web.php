@@ -230,7 +230,7 @@ Route::middleware('auth:sanctum')->prefix('api')->group(function () {
                 abort_unless(Storage::disk('local')->put($path, base64_decode($raw)), 500);
                 DB::table('import_batches')->insert(['id' => $batch['key'], 'author' => Auth::id(), 'filename' => $batch['filename'], 'preview' => json_encode($batch), 'path' => $path]);
                 DB::afterCommit(fn () => cache()->forget('batch'.Auth::id()));
-                auditEvent('Import', ['count' => count($ids), 'batch' => $batch['key']]);
+                auditEvent('Import', ['state' => 'Published', 'count' => count($ids), 'batch' => $batch['key']]);
             } else {
                 abort(422);
             }

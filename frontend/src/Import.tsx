@@ -47,7 +47,7 @@ export function Import({ companies, entries, change, api, periods, busy }) {
         <h2>
           {saved} {saved === 1 ? "record" : "records"} imported
         </h2>
-        <p>Submitted for review. Existing records were kept.</p>
+        <p>Available in reports now. Existing records were kept.</p>
         <NavLink to="/Overview">View overview →</NavLink>{" "}
         <button
           onClick={() => {

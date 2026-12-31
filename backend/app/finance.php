@@ -53,7 +53,7 @@ function recordEntry($a, $source = null)
         $slot = 'import/'.$a['company'].'/'.$month.'/'.$source['key'];
         abort_if(DB::table('entries')->where('slot', $slot)->lockForUpdate()->first(), 409, 'Duplicate financial reference');
     }
-    $id = DB::table('entries')->insertGetId($a + ['batch' => $source['batch'] ?? null, 'author' => Auth::id(), 'slot' => $slot, 'source' => $source ? json_encode($source) : null, 'state' => $source ? 'Submitted' : 'Draft', 'created_at' => now(), 'updated_at' => now()]);
+    $id = DB::table('entries')->insertGetId($a + ['batch' => $source['batch'] ?? null, 'author' => Auth::id(), 'slot' => $slot, 'source' => $source ? json_encode($source) : null, 'state' => $source ? 'Published' : 'Draft', 'created_at' => now(), 'updated_at' => now()]);
     auditEvent('Created', compact('id'));
 }
 

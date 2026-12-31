@@ -99,6 +99,7 @@ test("separate reviewer publishes and reports a fictional draft", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Submit 2 new records" }).click();
   await expect(page.getByText("2 records imported")).toBeVisible();
+  await expect(page.getByText(/Available in reports now/)).toBeVisible();
   await page.getByRole("button", { name: "Choose another file" }).click();
   await upload();
   await expect(

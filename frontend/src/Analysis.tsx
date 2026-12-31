@@ -167,16 +167,23 @@ export function Overview({ current, companies, debts, entries, company }) {
   return (
     <>
       <p>
-        Reported totals may be partial. Profit requires all selected reporting
-        entities. Open balances are as of {today()}.
+        Only recorded figures are shown. Profit needs revenue, costs and
+        expenses for every selected company. Open balances are as of {today()}.
       </p>
       <div className="cards">
-        {Object.entries(cards).map(([name, value]) => (
-          <section key={name}>
-            {name}
-            <h2>{typeof value === "string" ? value : fmt(value)}</h2>
-          </section>
-        ))}
+        {Object.entries(cards)
+          .filter(
+            ([name, value]) =>
+              value != null &&
+              value !== "Not available" &&
+              !(name === "Pending review" && value === "0"),
+          )
+          .map(([name, value]) => (
+            <section key={name}>
+              {name}
+              <h2>{typeof value === "string" ? value : fmt(value)}</h2>
+            </section>
+          ))}
       </div>
     </>
   );

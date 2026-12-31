@@ -285,8 +285,7 @@ function Desk({ user }) {
     (r) =>
       (!company || r.company == company) &&
       r.kind === "Revenue" &&
-      (["Approved", "Published"].includes(r.state) ||
-        (!!r.batch && ["Submitted", "Review"].includes(r.state))),
+      ["Approved", "Published"].includes(r.state),
   );
   const latest = revenueRows
     .map((r) => r.date.slice(0, 7))
@@ -530,7 +529,7 @@ function Desk({ user }) {
               canWrite={write && allowed("entry")}
             />
             <details className="moreMetrics">
-              <summary>More financial figures · Published only</summary>
+              <summary>More financial figures</summary>
               <Overview {...{ current, companies, debts, entries, company }} />
               <NavLink to="/Obligations">Open obligations</NavLink>
             </details>

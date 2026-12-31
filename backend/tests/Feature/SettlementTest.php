@@ -54,10 +54,11 @@ class SettlementTest extends TestCase
         $a = $this->post('/api/change', ['op' => 'preview', 'file' => $file], ['Accept' => 'application/json'])->assertOk()->json();
         $data = ['op' => 'import', 'mapping' => ['One' => DB::table('companies')->min('id')], 'key' => $a['key'], 'selected' => [0]];
         $this->postJson('/api/change', $data)->assertOk();
+        $this->assertDatabaseHas('entries', ['batch' => $a['key'], 'state' => 'Published']);
         $this->postJson('/api/change', $data)->assertStatus(409);
         $this->assertDatabaseCount('entries', 1);
         $this->actingAs(User::factory()->create(['role' => 'admin']))->postJson('/api/change', ['op' => 'rollback', 'batch' => $a['key'], 'reason' => 'Test'])->assertOk();
-        $this->assertDatabaseHas('entries', ['state' => 'Cancelled', 'slot' => null]);
+        $this->assertDatabaseHas('entries', ['state' => 'Reversed', 'slot' => null]);
         $this->get('/api/export/pdf?month=2025-01')->assertOk();
         $this->get('/api/export/xlsx?month=2025-01')->assertOk();
     }
@@ -76,7 +77,7 @@ class SettlementTest extends TestCase
         $columns = ['Company' => 'A', 'Amount' => 'B', 'Month' => 'C', 'Kind' => 'D', 'Category' => 'E', 'Version' => 'F', 'Reference' => 'G'];
         $batch = $this->post('/api/change', ['op' => 'preview', 'file' => $file, 'sheet' => 'Plan', 'columns' => $columns], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('rows.1.amount', null)->json();
         $this->postJson('/api/change', ['op' => 'import', 'selected' => [0], 'key' => $batch['key'], 'mapping' => ['Test' => DB::table('companies')->min('id')]])->assertOk();
-        $this->assertDatabaseHas('entries', ['kind' => 'Budget', 'reference' => 'Sample', 'state' => 'Submitted']);
+        $this->assertDatabaseHas('entries', ['kind' => 'Budget', 'reference' => 'Sample', 'state' => 'Published']);
         $this->get('/api/imports/'.$batch['key'])->assertOk();
         $sheet->setCellValue('B2', '=1+1');
         (new Xlsx($book))->save($file->path());
